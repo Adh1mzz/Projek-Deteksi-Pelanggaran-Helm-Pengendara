@@ -1,11 +1,11 @@
-# CekHelm — Deteksi Pelanggar Helm & Plat Nomor (Aplikasi Mobile Android/iOS + Bot Telegram)
+# CekHelm: Deteksi Pelanggar Helm & Plat Nomor (Android/iOS + Bot Telegram)
 
-Sistem pencatatan kepatuhan helm pengendara sepeda motor dan pembacaan plat nomor TNKB Indonesia (**YOLOv11 + OCR**) dengan arsitektur **Single Backend – Multi Client**:
+Sistem pencatatan kepatuhan helm pengendara sepeda motor dan pembacaan plat nomor TNKB Indonesia (YOLOv11 + OCR) dengan arsitektur satu backend untuk banyak klien:
 
-1. **Backend REST API (FastAPI v2)** — menjalankan model deteksi objek **YOLOv11n** (`training/weights/best.pt`), asosiasi pengendara–helm–plat, OCR TNKB berbasis EasyOCR, pemetaan wilayah plat, autentikasi (Email/Password, Google OAuth 2.0, Apple Sign-In), rotasi refresh token, rate limit, dan riwayat SQLite.
-2. **Aplikasi Mobile Flutter (`flutter_app/`, khusus Android & iOS)** — antarmuka portrait ramah penggunaan lapangan dengan 4 tab (Beranda, Deteksi, Riwayat, Profil), kartu plat TNKB, ringkasan multi-pengendara, koreksi plat manual, ekspor CSV, dan Mode Terang/Gelap.
+1. **Backend REST API (`backend/`, FastAPI v2).** Menjalankan model deteksi objek YOLOv11n (`training/weights/best.pt`), asosiasi pengendara, helm, dan plat, OCR TNKB berbasis EasyOCR, pemetaan wilayah plat, autentikasi (Email/Password, Google OAuth 2.0, Apple Sign-In), rotasi refresh token, rate limit, dan riwayat SQLite.
+2. **Aplikasi Mobile Flutter (`flutter_app/`, khusus Android & iOS).** Antarmuka portrait untuk penggunaan lapangan dengan 4 tab (Beranda, Deteksi, Riwayat, Profil), kartu plat TNKB, ringkasan multi-pengendara, koreksi plat manual, ekspor CSV, dan Mode Terang/Gelap.
    - Unduh rilis APK resmi: [`https://github.com/Adh1mzz/Projek-Deteksi-Pelanggaran-Helm-Pengendara/releases`](https://github.com/Adh1mzz/Projek-Deteksi-Pelanggaran-Helm-Pengendara/releases)
-3. **Bot Telegram (`telegram_bot/`)** — menerima foto dari chat Telegram, memanggil endpoint `POST /detect` pada backend yang sama, membalas ringkasan + gambar beranotasi, serta mendukung penautan akun via OTP (`/hubungkan`).
+3. **Bot Telegram (`telegram_bot/`).** Menerima foto dari chat Telegram, memanggil endpoint `POST /detect` pada backend yang sama, membalas dengan ringkasan dan gambar beranotasi, serta mendukung penautan akun via OTP (`/hubungkan`).
 
 ---
 
@@ -35,9 +35,9 @@ Ringkasan evaluasi pada `imgsz=416` (detail lengkap di [`training/EVALUATION.md`
 
 ## Keterbatasan yang Diketahui
 
-1. **Ukuran dataset kecil (`124` gambar total; `14` gambar test)**: metrik mAP yang tinggi masih bersifat optimistis dan belum mencakup keragaman cuaca hujan, malam hari, serta kemacetan di Indonesia (lihat [`dataset/README.md`](dataset/README.md)).
-2. **Domain plat nomor**: data latih Kaggle didominasi plat non-Indonesia, sehingga hasil pembacaan OCR pada TNKB Indonesia di lapangan tetap disarankan melalui koreksi manual petugas bila tingkat kepercayaan rendah.
-3. **Ketergantungan server backend**: inferensi model & OCR dijalankan di server FastAPI (`API_BASE_URL` HTTPS pada build release), bukan secara offline di dalam APK.
+1. Ukuran dataset masih kecil (`124` gambar total; `14` gambar test). Metrik mAP yang tinggi belum tentu mencerminkan performa di lapangan karena dataset belum mencakup keragaman cuaca hujan, malam hari, serta kemacetan di Indonesia (lihat [`dataset/README.md`](dataset/README.md)).
+2. Data latih Kaggle didominasi plat non-Indonesia. Petugas tetap perlu mengoreksi hasil pembacaan OCR pada TNKB Indonesia secara manual jika tingkat kepercayaan rendah.
+3. Backend FastAPI menjalankan inferensi model dan OCR di server (`API_BASE_URL` HTTPS pada build release), bukan secara offline di dalam APK.
 
 ---
 
@@ -101,11 +101,11 @@ Dokumentasi Swagger tersedia di `http://127.0.0.1:8000/docs`.
    cp dart_defines.example.json dart_defines.release.json
    flutter build apk --release --dart-define-from-file=dart_defines.release.json
    ```
-   _(Jangan menaruh `API_KEY` backend atau token bot di `dart_defines_.json`).\*
+   *Jangan menaruh `API_KEY` backend atau token bot di `dart_defines.release.json`.*
 
 ### D. Mengaktifkan Login Google
 
-Ikuti panduan lengkap di [`GOOGLE_LOGIN_SETUP.md`](GOOGLE_LOGIN_SETUP.md) (termasuk kewajiban membuat **Android OAuth Client ID** dengan package `id.cekhelm.mobile` dan **SHA-1 keystore** agar tidak terkena `ApiException: 10`).
+Ikuti panduan lengkap di [`GOOGLE_LOGIN_SETUP.md`](GOOGLE_LOGIN_SETUP.md), termasuk kewajiban membuat Android OAuth Client ID dengan package `id.cekhelm.mobile` dan SHA-1 keystore agar tidak terkena `ApiException: 10`.
 
 ### E. Menjalankan Bot Telegram Secara Lokal
 
@@ -118,15 +118,15 @@ python telegram_bot/bot.py
 
 ## Pengujian Otomatis & Benchmark
 
-- **Backend FastAPI (`pytest`)**: `cd backend && python -m pytest tests -v`
-- **Bot Telegram (`pytest`)**: `cd telegram_bot && python -m pytest tests -v`
-- **Flutter Analyze & Test**: `cd flutter_app && flutter analyze && flutter test`
-- **E2E Mock Test**: `python integration_tests/test_e2e.py` (lihat [`integration_tests/test_report.md`](integration_tests/test_report.md))
-- **Benchmark Latensi Nyata (Manual)**: `python integration_tests/benchmark_real.py --limit 5`
+- Backend FastAPI (`pytest`): `cd backend && python -m pytest tests -v`
+- Bot Telegram (`pytest`): `cd telegram_bot && python -m pytest tests -v`
+- Flutter Analyze & Test: `cd flutter_app && flutter analyze && flutter test`
+- E2E Mock Test: `python integration_tests/test_e2e.py` (lihat [`integration_tests/test_report.md`](integration_tests/test_report.md))
+- Benchmark Latensi Nyata (Manual): `python integration_tests/benchmark_real.py --limit 5`
 
 ---
 
 ## Keamanan & Lisensi
 
 - Lihat [`SECURITY.md`](SECURITY.md) untuk daftar kontrol keamanan dan pelaporan kerentanan.
-- **Lisensi**: Lisensi perangkat lunak belum ditetapkan oleh pemilik repositori. Hubungi pemilik repo sebelum penggunaan komersial atau distribusi ulang.
+- Pemilik repositori belum menetapkan lisensi perangkat lunak. Hubungi pemilik repo sebelum penggunaan komersial atau distribusi ulang.
