@@ -8,7 +8,7 @@ from typing import Any, Dict, Optional
 
 import httpx
 from dotenv import load_dotenv
-from telegram import MenuButtonCommands, Update
+from telegram import MenuButtonCommands, Message, Update
 from telegram.error import BadRequest
 from telegram.ext import (
     Application,
@@ -241,6 +241,7 @@ async def _send_or_edit(
             logger.warning("Fallback dari Rich API (send): %s", err_new)
 
     if update.callback_query and update.callback_query.message:
+        cb_msg = update.callback_query.message
         try:
             await update.callback_query.edit_message_text(
                 text=text,
@@ -250,11 +251,22 @@ async def _send_or_edit(
         except BadRequest as exc:
             if "message is not modified" in str(exc).lower():
                 return
-            await update.callback_query.message.reply_text(
-                text=text,
-                reply_markup=reply_markup,
-                parse_mode=parse_mode,
-            )
+            if isinstance(cb_msg, Message):
+                try:
+                    await cb_msg.reply_text(
+                        text=text,
+                        reply_markup=reply_markup,
+                        parse_mode=parse_mode,
+                    )
+                except BadRequest as reply_exc:
+                    logger.warning("Fallback reply_text gagal: %s", reply_exc)
+                    await cb_msg.reply_text(
+                        text=text[:4096],
+                        reply_markup=reply_markup,
+                        parse_mode=None,
+                    )
+            else:
+                logger.warning("Callback message tidak dapat diakses (InaccessibleMessage): %s", exc)
     elif update.message:
         await update.message.reply_text(
             text=text,
