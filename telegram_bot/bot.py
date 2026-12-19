@@ -49,7 +49,7 @@ BACKEND_API_KEY = os.getenv("BACKEND_API_KEY", "").strip()
 REQUEST_TIMEOUT = float(os.getenv("REQUEST_TIMEOUT_SECONDS", "30"))
 APP_DOWNLOAD_URL = os.getenv(
     "APP_DOWNLOAD_URL",
-    "https://1024terabox.com/s/19DwLweB9sAiqkRrBOW9VZQ",
+    "https://github.com/Adh1mzz/Projek-Deteksi-Pelanggaran-Helm-Pengendara/releases",
 ).strip()
 
 CHAT_SETTINGS: Dict[int, Dict[str, Any]] = {}
