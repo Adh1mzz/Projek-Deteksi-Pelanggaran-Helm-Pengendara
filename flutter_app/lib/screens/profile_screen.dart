@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import '../core/theme/app_theme.dart';
@@ -21,10 +22,22 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> with WidgetsBindingObserver {
+  String _appVersion = '1.0.1';
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _loadAppVersion();
+  }
+
+  Future<void> _loadAppVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (mounted && info.version.trim().isNotEmpty) {
+        setState(() => _appVersion = info.version.trim());
+      }
+    } catch (_) {}
   }
 
   @override
@@ -242,18 +255,18 @@ class _ProfileScreenState extends State<ProfileScreen> with WidgetsBindingObserv
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Tentang Aplikasi'),
-        content: const Column(
+        content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            const Text(
               'CekHelm — Analisis Kepatuhan Helm, Plat Nomor & Spion',
               style: TextStyle(fontWeight: FontWeight.w700),
             ),
-            SizedBox(height: 8),
-            Text('Versi 1.0.0'),
-            SizedBox(height: 10),
-            Text(
+            const SizedBox(height: 8),
+            Text('Versi $_appVersion'),
+            const SizedBox(height: 10),
+            const Text(
               'Aplikasi lapangan terintegrasi dengan Bot Telegram CekHelm untuk mendokumentasikan pemeriksaan pengendara secara cepat, akurat, dan rapi.',
             ),
           ],
@@ -494,7 +507,7 @@ class _ProfileScreenState extends State<ProfileScreen> with WidgetsBindingObserv
                         'Bantuan & Tentang Aplikasi',
                         style: TextStyle(fontWeight: FontWeight.w600),
                       ),
-                      subtitle: const Text('Versi 1.0.0'),
+                      subtitle: Text('Versi $_appVersion'),
                       trailing: const Icon(LucideIcons.chevronRight),
                       onTap: () => _showAboutDialog(context),
                     ),

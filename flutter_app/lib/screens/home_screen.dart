@@ -7,10 +7,11 @@ import '../core/theme/app_theme.dart';
 import '../models/detection_model.dart';
 import '../providers/auth_provider.dart';
 import '../providers/detection_provider.dart';
+import '../services/update_checker_service.dart';
 import '../widgets/user_avatar.dart';
 import 'view_profile_screen.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   final VoidCallback onQuickCapture;
   final VoidCallback onQuickGallery;
   final VoidCallback onViewAllHistory;
@@ -21,6 +22,19 @@ class HomeScreen extends StatelessWidget {
     required this.onQuickGallery,
     required this.onViewAllHistory,
   });
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) UpdateCheckerService.checkAndPrompt(context);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -215,7 +229,7 @@ class HomeScreen extends StatelessWidget {
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton.icon(
-                          onPressed: onQuickCapture,
+                          onPressed: widget.onQuickCapture,
                           icon: const Icon(LucideIcons.camera),
                           label: const Text('Ambil Foto Pemeriksaan'),
                         ),
@@ -224,7 +238,7 @@ class HomeScreen extends StatelessWidget {
                       SizedBox(
                         width: double.infinity,
                         child: OutlinedButton.icon(
-                          onPressed: onQuickGallery,
+                          onPressed: widget.onQuickGallery,
                           icon: const Icon(LucideIcons.images),
                           label: const Text('Pilih dari Galeri'),
                         ),
@@ -246,7 +260,7 @@ class HomeScreen extends StatelessWidget {
                     ),
                   ),
                   TextButton(
-                    onPressed: onViewAllHistory,
+                    onPressed: widget.onViewAllHistory,
                     child: const Text('Lihat semua'),
                   ),
                 ],
@@ -335,7 +349,7 @@ class HomeScreen extends StatelessWidget {
                         padding: const EdgeInsets.only(bottom: 10),
                         child: _RecentInspectionTile(
                           record: item,
-                          onTap: onViewAllHistory,
+                          onTap: widget.onViewAllHistory,
                         ),
                       ),
                     ),

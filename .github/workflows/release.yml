@@ -1,0 +1,95 @@
+name: Release CekHelm APK
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: "Tag rilis (contoh: v1.0.1)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build Signed APK & Publish GitHub Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Tentukan versi dan nomor build dari tag
+        id: meta
+        run: |
+          if [ -n "${{ github.event.inputs.tag_name }}" ]; then
+            TAG_NAME="${{ github.event.inputs.tag_name }}"
+          else
+            TAG_NAME="${GITHUB_REF_NAME}"
+          fi
+          VERSION="${TAG_NAME#v}"
+          PUBSPEC_BUILD=$(grep -E '^version:' flutter_app/pubspec.yaml | sed -E 's/.*\+([0-9]+).*/\1/' || echo "2")
+          RUN_BUILD=$(( GITHUB_RUN_NUMBER + 1 ))
+          if [ "$RUN_BUILD" -gt "$PUBSPEC_BUILD" ]; then
+            BUILD_NUMBER="$RUN_BUILD"
+          else
+            BUILD_NUMBER="$PUBSPEC_BUILD"
+          fi
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${BUILD_NUMBER}" >> "$GITHUB_OUTPUT"
+
+      - name: Siapkan keystore signing dan dart_defines.release.json
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_PROPERTIES: ${{ secrets.ANDROID_KEY_PROPERTIES }}
+          DART_DEFINES_RELEASE_JSON: ${{ secrets.DART_DEFINES_RELEASE_JSON }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEY_PROPERTIES" ] || [ -z "$DART_DEFINES_RELEASE_JSON" ]; then
+            echo "::error::Secret ANDROID_KEYSTORE_BASE64, ANDROID_KEY_PROPERTIES, dan DART_DEFINES_RELEASE_JSON wajib diisi di GitHub Actions Secrets."
+            exit 1
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > flutter_app/android/app/cekhelm-release.jks
+          printf '%s\n' "$ANDROID_KEY_PROPERTIES" > flutter_app/android/key.properties
+          printf '%s\n' "$DART_DEFINES_RELEASE_JSON" > flutter_app/dart_defines.release.json
+
+      - name: Jalankan tes dan build APK release
+        working-directory: flutter_app
+        run: |
+          flutter pub get
+          flutter test
+          flutter build apk --release \
+            --dart-define-from-file=dart_defines.release.json \
+            --build-name="${{ steps.meta.outputs.version }}" \
+            --build-number="${{ steps.meta.outputs.build_number }}"
+          APK_NAME="CekHelm-${{ steps.meta.outputs.tag_name }}.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "$APK_NAME"
+          sha256sum "$APK_NAME" > "${APK_NAME}.sha256"
+
+      - name: Publikasikan ke GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag_name }}
+          name: CekHelm ${{ steps.meta.outputs.tag_name }}
+          generate_release_notes: true
+          files: |
+            flutter_app/CekHelm-${{ steps.meta.outputs.tag_name }}.apk
+            flutter_app/CekHelm-${{ steps.meta.outputs.tag_name }}.apk.sha256
+
+      - name: Bersihkan file kredensial sementara
+        if: always()
+        run: |
+          rm -f flutter_app/android/app/cekhelm-release.jks
+          rm -f flutter_app/android/key.properties
+          rm -f flutter_app/dart_defines.release.json

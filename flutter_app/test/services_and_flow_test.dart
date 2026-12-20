@@ -20,6 +20,7 @@ import 'package:helmet_plate_detector/services/auth_service.dart';
 import 'package:helmet_plate_detector/services/detection_service.dart';
 import 'package:helmet_plate_detector/services/profile_service.dart';
 import 'package:helmet_plate_detector/services/storage_service.dart';
+import 'package:helmet_plate_detector/services/update_checker_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
@@ -659,6 +660,112 @@ void main() {
       expect(capturedEmail, 'admin');
       expect(capturedPassword, 'admin123');
       expect(auth.user?.role, 'Administrator');
+    });
+
+    test('UpdateCheckerService membandingkan versi dan memilih asset APK GitHub Release', () {
+      expect(UpdateCheckerService.isNewerVersion('1.0.1', 'v1.0.2'), isTrue);
+      expect(UpdateCheckerService.isNewerVersion('1.0.2', 'v1.0.10'), isTrue);
+      expect(UpdateCheckerService.isNewerVersion('1.0.1', 'v1.0.1'), isFalse);
+      expect(UpdateCheckerService.isNewerVersion('1.0.2', 'v1.0.1'), isFalse);
+
+      final parsed = UpdateCheckerService.parseLatestRelease(
+        {
+          'tag_name': 'v1.0.2',
+          'draft': false,
+          'prerelease': false,
+          'html_url':
+              'https://github.com/Adh1mzz/Projek-Deteksi-Pelanggaran-Helm-Pengendara/releases/tag/v1.0.2',
+          'body': 'Perbaikan reset kata sandi dan auto-update.',
+          'assets': [
+            {
+              'name': 'CekHelm-v1.0.2.apk.sha256',
+              'browser_download_url':
+                  'https://github.com/Adh1mzz/Projek-Deteksi-Pelanggaran-Helm-Pengendara/releases/download/v1.0.2/CekHelm-v1.0.2.apk.sha256',
+            },
+            {
+              'name': 'CekHelm-v1.0.2.apk',
+              'browser_download_url':
+                  'https://github.com/Adh1mzz/Projek-Deteksi-Pelanggaran-Helm-Pengendara/releases/download/v1.0.2/CekHelm-v1.0.2.apk',
+            },
+          ],
+        },
+        installedVersion: '1.0.1',
+      );
+
+      expect(parsed, isNotNull);
+      expect(parsed!.latestVersion, '1.0.2');
+      expect(
+        parsed.downloadUrl,
+        'https://github.com/Adh1mzz/Projek-Deteksi-Pelanggaran-Helm-Pengendara/releases/download/v1.0.2/CekHelm-v1.0.2.apk',
+      );
+      expect(
+        UpdateCheckerService.parseLatestRelease(
+          {'tag_name': 'v1.0.2', 'draft': true},
+          installedVersion: '1.0.1',
+        ),
+        isNull,
+      );
+    });
+
+    testWidgets('UpdateCheckerService menampilkan dialog Update Tersedia dan membuka URL APK',
+        (WidgetTester tester) async {
+      UpdateCheckerService.resetSessionCheck();
+      String? launchedUrl;
+      final mockClient = MockClient((req) async {
+        expect(req.url.toString(), UpdateCheckerService.latestReleaseApiUrl);
+        return http.Response(
+          jsonEncode({
+            'tag_name': 'v1.0.2',
+            'draft': false,
+            'prerelease': false,
+            'body': 'Rilis pembaruan v1.0.2.',
+            'assets': [
+              {
+                'name': 'CekHelm-v1.0.2.apk',
+                'browser_download_url':
+                    'https://github.com/Adh1mzz/Projek-Deteksi-Pelanggaran-Helm-Pengendara/releases/download/v1.0.2/CekHelm-v1.0.2.apk',
+              },
+            ],
+          }),
+          200,
+        );
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Builder(
+            builder: (ctx) => Scaffold(
+              body: FilledButton(
+                onPressed: () => UpdateCheckerService.checkAndPrompt(
+                  ctx,
+                  client: mockClient,
+                  installedVersionLoader: () async => '1.0.1',
+                  urlLauncher: (url) async {
+                    launchedUrl = url;
+                    return true;
+                  },
+                ),
+                child: const Text('Cek Update'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Cek Update'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Update Tersedia'), findsOneWidget);
+      expect(find.textContaining('v1.0.2'), findsWidgets);
+
+      await tester.tap(find.text('Unduh APK'));
+      await tester.pumpAndSettle();
+
+      expect(
+        launchedUrl,
+        'https://github.com/Adh1mzz/Projek-Deteksi-Pelanggaran-Helm-Pengendara/releases/download/v1.0.2/CekHelm-v1.0.2.apk',
+      );
     });
   });
 }
