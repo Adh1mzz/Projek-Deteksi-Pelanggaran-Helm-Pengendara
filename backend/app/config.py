@@ -65,6 +65,8 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: str = ""
     smtp_from: str = ""
+    smtp_use_ssl: bool = False
+    smtp_use_tls: bool = True
 
     # Penyimpanan lokal SQLite & file upload
     database_path: str = str(BACKEND_DIR / "data" / "app.db")
@@ -75,6 +77,10 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @property
+    def is_smtp_configured(self) -> bool:
+        return bool(self.smtp_host.strip())
 
     @property
     def max_file_size_bytes(self) -> int:

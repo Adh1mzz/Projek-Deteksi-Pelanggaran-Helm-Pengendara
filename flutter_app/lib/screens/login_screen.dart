@@ -88,7 +88,8 @@ class _LoginScreenState extends State<LoginScreen> {
     final newPassCtrl = TextEditingController();
     final resetFormKey = GlobalKey<FormState>();
     bool submitting = false;
-    int step = 1; // 1 = minta kode, 2 = masukkan kode + sandi baru
+    bool obscureNewPassword = true;
+    bool sheetClosed = false;    int step = 1; // 1 = minta kode, 2 = masukkan kode + sandi baru
     String? infoMessage;
     String? sheetError;
 
@@ -176,7 +177,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       validator: (v) {
                         final val = (v ?? '').trim();
-                        if (val.isEmpty || !val.contains('@')) {
+                        if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(val)) {
                           return 'Masukkan alamat email yang valid';
                         }
                         return null;
@@ -202,11 +203,19 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SizedBox(height: 12),
                       TextFormField(
                         controller: newPassCtrl,
-                        obscureText: true,
-                        decoration: const InputDecoration(
+                        obscureText: obscureNewPassword,
+                        decoration: InputDecoration(
                           labelText: 'Kata Sandi Baru',
                           hintText: 'Minimal 8 karakter',
-                          prefixIcon: Icon(LucideIcons.lock),
+                          prefixIcon: const Icon(LucideIcons.lock),
+                          suffixIcon: IconButton(
+                            onPressed: () => setSheetState(
+                              () => obscureNewPassword = !obscureNewPassword,
+                            ),
+                            icon: Icon(
+                              obscureNewPassword ? LucideIcons.eye : LucideIcons.eyeOff,
+                            ),
+                          ),
                         ),
                         validator: (v) {
                           if ((v ?? '').length < 8) {
@@ -235,6 +244,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   if (step == 1) {
                                     final msg = await auth
                                         .requestPasswordReset(resetEmailCtrl.text);
+                                    if (sheetClosed || !ctx.mounted) return;
                                     setSheetState(() {
                                       submitting = false;
                                       step = 2;
@@ -246,10 +256,12 @@ class _LoginScreenState extends State<LoginScreen> {
                                       code: codeCtrl.text,
                                       newPassword: newPassCtrl.text,
                                     );
-                                    if (ctx.mounted) Navigator.of(ctx).pop();
+                                    if (sheetClosed || !ctx.mounted) return;
+                                    Navigator.of(ctx).pop();
                                     if (mounted) _showSnack(msg);
                                   }
                                 } catch (e) {
+                                  if (sheetClosed || !ctx.mounted) return;
                                   setSheetState(() {
                                     submitting = false;
                                     sheetError = e.toString();
@@ -279,6 +291,19 @@ class _LoginScreenState extends State<LoginScreen> {
                                   }),
                           child: const Text('Sudah punya kode reset?'),
                         ),
+                      )
+                    else
+                      Center(
+                        child: TextButton(
+                          onPressed: submitting
+                              ? null
+                              : () => setSheetState(() {
+                                    step = 1;
+                                    sheetError = null;
+                                    infoMessage = null;
+                                  }),
+                          child: const Text('Kirim ulang kode reset'),
+                        ),
                       ),
                   ],
                 ),
@@ -287,7 +312,12 @@ class _LoginScreenState extends State<LoginScreen> {
           },
         );
       },
-    );
+    ).whenComplete(() {
+      sheetClosed = true;
+      resetEmailCtrl.dispose();
+      codeCtrl.dispose();
+      newPassCtrl.dispose();
+    });
   }
 
   void _showSnack(String message, {bool isError = false}) {

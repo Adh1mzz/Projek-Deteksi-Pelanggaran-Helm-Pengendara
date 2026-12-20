@@ -301,8 +301,9 @@ def _mobile_callback_url(request: Request) -> str:
 @router.post("/google", response_model=TokenResponse)
 def login_with_google(payload: GoogleAuthRequest) -> TokenResponse:
     """Masuk atau daftar otomatis menggunakan Google ID Token maupun Access Token Web."""
-    if (payload.id_token or "").strip():
-        id_info = verify_google_id_token(payload.id_token.strip())
+    id_tok = (payload.id_token or "").strip()
+    if id_tok:
+        id_info = verify_google_id_token(id_tok)
     else:
         id_info = verify_google_access_token((payload.access_token or "").strip())
     user = _upsert_google_user(id_info)
@@ -455,9 +456,9 @@ def login_with_apple(payload: AppleAuthRequest) -> TokenResponse:
 def forgot_password(payload: ForgotPasswordRequest, request: Request) -> Dict[str, str]:
     """Buat kode reset acak 6-8 karakter, simpan hash-nya, dan kirim via SMTP bila tersedia."""
     enforce_rate_limit(
-        bucket="auth_forgot_reset",
+        bucket="auth_forgot_password",
         subject=client_ip_from_request(request),
-        limit=3,
+        limit=5,
         window_seconds=3600,
     )
 
@@ -468,16 +469,24 @@ def forgot_password(payload: ForgotPasswordRequest, request: Request) -> Dict[st
             detail="Format alamat email tidak valid.",
         )
 
+    if not settings.is_smtp_configured:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Layanan email reset kata sandi belum dikonfigurasi pada server.",
+        )
+
     user = get_user_by_email(email)
     if user:
         code = "".join(secrets.choice(RESET_CODE_ALPHABET) for _ in range(6))
         expires_at = (datetime.now(timezone.utc) + timedelta(minutes=30)).isoformat()
-        create_password_reset(
+        reset_id = create_password_reset(
             email=email,
             code_hash=hash_reset_code(code),
             expires_at=expires_at,
         )
-        send_reset_code_email(email, code)
+        if not send_reset_code_email(email, code):
+            mark_password_reset_used(reset_id)
+            logger.error("Pengiriman email reset kata sandi gagal untuk %s.", email)
 
     return {
         "status": "ok",
@@ -489,9 +498,9 @@ def forgot_password(payload: ForgotPasswordRequest, request: Request) -> Dict[st
 def reset_password(payload: ResetPasswordRequest, request: Request) -> Dict[str, str]:
     """Verifikasi kode reset (maks 5 percobaan, kedaluwarsa 30 menit) dan perbarui kata sandi."""
     enforce_rate_limit(
-        bucket="auth_forgot_reset",
+        bucket="auth_reset_password",
         subject=client_ip_from_request(request),
-        limit=3,
+        limit=10,
         window_seconds=3600,
     )
 

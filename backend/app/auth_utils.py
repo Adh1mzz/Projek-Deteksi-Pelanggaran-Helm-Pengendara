@@ -3,9 +3,11 @@
 import hashlib
 import logging
 import smtplib
+import ssl
 import uuid
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
+from email.utils import formatdate, make_msgid
 from typing import Any, Dict, Optional
 
 import bcrypt
@@ -249,7 +251,7 @@ def verify_apple_identity_token(identity_token: str) -> Dict[str, Any]:
 
 def send_reset_code_email(recipient_email: str, code: str) -> bool:
     """Kirim kode reset kata sandi lewat SMTP STARTTLS jika dikonfigurasi."""
-    if not settings.smtp_host.strip():
+    if not settings.is_smtp_configured:
         logger.warning(
             "SMTP_HOST belum dikonfigurasi; email kode reset kata sandi untuk %s tidak dikirim.",
             recipient_email,
@@ -260,6 +262,8 @@ def send_reset_code_email(recipient_email: str, code: str) -> bool:
     msg["Subject"] = "Kode Reset Kata Sandi - CekHelm"
     msg["From"] = settings.smtp_from.strip() or settings.smtp_user.strip() or "noreply@cekhelm.local"
     msg["To"] = recipient_email
+    msg["Date"] = formatdate(localtime=True)
+    msg["Message-ID"] = make_msgid()
     msg.set_content(
         "Halo,\n\n"
         f"Kode pengaturan ulang kata sandi akun CekHelm Anda adalah: {code}\n"
@@ -267,16 +271,44 @@ def send_reset_code_email(recipient_email: str, code: str) -> bool:
         "Jika Anda tidak meminta pengaturan ulang kata sandi, abaikan email ini."
     )
 
+    host = settings.smtp_host.strip()
+    use_ssl = settings.smtp_use_ssl or settings.smtp_port == 465
+    encrypted = use_ssl or settings.smtp_use_tls
+    if settings.smtp_user.strip() and not encrypted:
+        logger.error("Kredensial SMTP ditolak pada koneksi tanpa enkripsi (aktifkan TLS/SSL).")
+        return False
+
+    tls_context = ssl.create_default_context()
+    sent = False
     try:
-        with smtplib.SMTP(settings.smtp_host.strip(), settings.smtp_port, timeout=15) as server:
-            server.starttls()
+        server_ctx = (
+            smtplib.SMTP_SSL(host, settings.smtp_port, timeout=15, context=tls_context)
+            if use_ssl
+            else smtplib.SMTP(host, settings.smtp_port, timeout=15)
+        )
+        with server_ctx as server:
+            server.ehlo()
+            if not use_ssl and settings.smtp_use_tls:
+                server.starttls(context=tls_context)
+                server.ehlo()
             if settings.smtp_user.strip():
                 server.login(settings.smtp_user.strip(), settings.smtp_password)
             server.send_message(msg)
+            sent = True
         return True
-    except Exception as exc:
+    except smtplib.SMTPAuthenticationError as exc:
+        logger.error("Login SMTP ditolak (periksa SMTP_USER/SMTP_PASSWORD atau App Password): %s", exc)
+    except smtplib.SMTPException as exc:
+        if sent:
+            logger.warning("Email terkirim, tetapi penutupan sesi SMTP gagal: %s", exc)
+            return True
         logger.error("Gagal mengirim email reset kata sandi via SMTP: %s", exc)
-        return False
+    except OSError as exc:
+        if sent:
+            logger.warning("Email terkirim, tetapi koneksi SMTP gagal ditutup: %s", exc)
+            return True
+        logger.error("Tidak dapat terhubung ke server SMTP %s:%s: %s", host, settings.smtp_port, exc)
+    return False
 
 
 def get_current_user(
