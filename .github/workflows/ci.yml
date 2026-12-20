@@ -2,9 +2,9 @@ name: CekHelm CI
 
 on:
   push:
-    branches: [main, "chore/**"]
+    branches: [master, main, "chore/**"]
   pull_request:
-    branches: [main]
+    branches: [master, main]
 
 jobs:
   backend:
