@@ -352,6 +352,8 @@ def test_forgot_and_reset_password_flow(isolated_storage: Path, monkeypatch: pyt
     )
 
     monkeypatch.setattr(settings, "smtp_host", "smtp.example.com")
+    monkeypatch.setattr(settings, "smtp_user", "")
+    monkeypatch.setattr(settings, "smtp_password", "")
     captured = {}
 
     def fake_send(recipient: str, code: str) -> bool:
@@ -393,6 +395,7 @@ def test_forgot_password_fails_clearly_when_smtp_missing_or_delivery_fails(
     isolated_storage: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from app.auth_utils import hash_reset_code
     from app.database import get_latest_active_password_reset
 
     client.post(
@@ -400,23 +403,94 @@ def test_forgot_password_fails_clearly_when_smtp_missing_or_delivery_fails(
         json={"name": "User SMTP", "email": "smtp@cekhelm.id", "password": "SandiLama123"},
     )
 
+    # 1. SMTP_HOST kosong -> 503
     monkeypatch.setattr(settings, "smtp_host", "")
+    monkeypatch.setattr(settings, "smtp_user", "")
+    monkeypatch.setattr(settings, "smtp_password", "")
     missing = client.post("/api/v1/auth/forgot-password", json={"email": "smtp@cekhelm.id"})
     assert missing.status_code == 503
 
+    # 2. SMTP_USER terisi tetapi SMTP_PASSWORD kosong -> 503
     monkeypatch.setattr(settings, "smtp_host", "smtp.example.com")
+    monkeypatch.setattr(settings, "smtp_user", "mailer@cekhelm.id")
+    monkeypatch.setattr(settings, "smtp_password", "   ")
+    missing_pw = client.post("/api/v1/auth/forgot-password", json={"email": "smtp@cekhelm.id"})
+    assert missing_pw.status_code == 503
+
+    # 3. Jika pengiriman gagal tanpa kode sebelumnya, tidak ada baris reset aktif
+    monkeypatch.setattr(settings, "smtp_password", "app-password-valid")
     monkeypatch.setattr("app.routers.auth.send_reset_code_email", lambda recipient, code: False)
     failed = client.post("/api/v1/auth/forgot-password", json={"email": "smtp@cekhelm.id"})
     assert failed.status_code == 200
     assert get_latest_active_password_reset("smtp@cekhelm.id") is None
 
-    for _ in range(3):
-        client.post("/api/v1/auth/forgot-password", json={"email": "smtp@cekhelm.id"})
-    reset = client.post(
+    # 4. Kode lama yang sudah berhasil terkirim TIDAK hangus jika pengiriman berikutnya gagal
+    sent_codes: list[str] = []
+
+    def send_once_then_fail(recipient: str, code: str) -> bool:
+        if not sent_codes:
+            sent_codes.append(code)
+            return True
+        return False
+
+    monkeypatch.setattr("app.routers.auth.send_reset_code_email", send_once_then_fail)
+    ok_first = client.post("/api/v1/auth/forgot-password", json={"email": "smtp@cekhelm.id"})
+    assert ok_first.status_code == 200
+    assert len(sent_codes) == 1
+    active_before = get_latest_active_password_reset("smtp@cekhelm.id")
+    assert active_before is not None
+    assert active_before["code_hash"] == hash_reset_code(sent_codes[0])
+
+    fail_second = client.post("/api/v1/auth/forgot-password", json={"email": "smtp@cekhelm.id"})
+    assert fail_second.status_code == 200
+    active_after = get_latest_active_password_reset("smtp@cekhelm.id")
+    assert active_after is not None
+    assert active_after["id"] == active_before["id"]
+    assert active_after["code_hash"] == hash_reset_code(sent_codes[0])
+
+    # 5. Akun OAuth-only (tanpa password_hash) tidak dibuatkan kode reset lokal
+    rate_limiter.reset()
+    with patch(
+        "app.routers.auth.verify_google_id_token",
+        return_value={
+            "sub": "google-only-sub-1",
+            "email": "googleonly@cekhelm.id",
+            "name": "User Google",
+        },
+    ):
+        g_resp = client.post("/api/v1/auth/google", json={"id_token": "dummy-valid-token-string"})
+    assert g_resp.status_code == 200
+
+    oauth_sent = False
+
+    def fail_if_called(recipient: str, code: str) -> bool:
+        nonlocal oauth_sent
+        oauth_sent = True
+        return True
+
+    monkeypatch.setattr("app.routers.auth.send_reset_code_email", fail_if_called)
+    oauth_fp = client.post("/api/v1/auth/forgot-password", json={"email": "googleonly@cekhelm.id"})
+    assert oauth_fp.status_code == 200
+    assert oauth_sent is False
+    assert get_latest_active_password_reset("googleonly@cekhelm.id") is None
+
+    # 6. Rate limit reset-password dipisah per IP:email (10x user lain di IP sama tidak mengunci smtp@cekhelm.id)
+    for _ in range(10):
+        client.post(
+            "/api/v1/auth/reset-password",
+            json={"email": "other@cekhelm.id", "code": "ABCDEF", "new_password": "SandiBaru123"},
+        )
+    other_limited = client.post(
         "/api/v1/auth/reset-password",
-        json={"email": "smtp@cekhelm.id", "code": "ABCDEF", "new_password": "SandiBaru123"},
+        json={"email": "other@cekhelm.id", "code": "ABCDEF", "new_password": "SandiBaru123"},
     )
-    assert reset.status_code == 400
+    assert other_limited.status_code == 429
+
+    still_allowed = client.post(
+        "/api/v1/auth/reset-password",
+        json={"email": "smtp@cekhelm.id", "code": sent_codes[0], "new_password": "SandiBaru123"},
+    )
+    assert still_allowed.status_code == 200
 
 
 def test_send_reset_code_email_supports_ssl_465_and_starttls_587(

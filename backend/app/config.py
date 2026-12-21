@@ -80,7 +80,11 @@ class Settings(BaseSettings):
 
     @property
     def is_smtp_configured(self) -> bool:
-        return bool(self.smtp_host.strip())
+        if not self.smtp_host.strip():
+            return False
+        if self.smtp_user.strip() and not self.smtp_password.strip():
+            return False
+        return True
 
     @property
     def max_file_size_bytes(self) -> int:

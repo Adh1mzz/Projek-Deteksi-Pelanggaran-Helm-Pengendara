@@ -443,9 +443,17 @@ void main() {
         ),
       );
 
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Email atau Username'),
+        'admin',
+      );
       await tester.tap(find.text('Lupa kata sandi?'));
       await tester.pumpAndSettle();
       expect(find.text('Reset Kata Sandi'), findsOneWidget);
+      final sheetEmailField = tester.widget<TextFormField>(
+        find.widgetWithText(TextFormField, 'Email').last,
+      );
+      expect(sheetEmailField.controller?.text, '');
 
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Email').last,
@@ -456,6 +464,19 @@ void main() {
 
       expect(fakeAuth.requestedEmail, 'petugas@cekhelm.id');
       expect(find.text('Masukkan Kode & Sandi Baru'), findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Kode Reset'),
+        'KODELAMA',
+      );
+      await tester.tap(find.text('Kirim ulang kode reset'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sudah punya kode reset?'));
+      await tester.pumpAndSettle();
+      final resetCodeField = tester.widget<TextFormField>(
+        find.widgetWithText(TextFormField, 'Kode Reset'),
+      );
+      expect(resetCodeField.controller?.text, '');
 
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Kode Reset'),

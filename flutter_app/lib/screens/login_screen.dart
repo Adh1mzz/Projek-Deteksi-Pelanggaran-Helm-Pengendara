@@ -92,6 +92,8 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _showForgotPasswordSheet() {
+    final typed = _emailController.text.trim();
+    final prefillEmail = typed.contains('@') ? typed : '';
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -99,7 +101,7 @@ class _LoginScreenState extends State<LoginScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (_) => _ForgotPasswordSheet(
-        initialEmail: _emailController.text,
+        initialEmail: prefillEmail,
         onSuccess: (msg) {
           if (mounted) _showSnack(msg);
         },
@@ -510,7 +512,8 @@ class _ForgotPasswordSheetState extends State<_ForgotPasswordSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return SingleChildScrollView(
       padding: EdgeInsets.only(
         left: 20,
         right: 20,
@@ -546,7 +549,9 @@ class _ForgotPasswordSheetState extends State<_ForgotPasswordSheet> {
                   ? 'Masukkan email akun Anda untuk menerima kode pengaturan ulang kata sandi.'
                   : 'Masukkan kode reset 6 karakter yang dikirim ke email Anda beserta kata sandi baru (minimal 8 karakter).',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: AppColors.lightTextSecondary,
+                    color: isDark
+                        ? AppColors.darkTextSecondary
+                        : AppColors.lightTextSecondary,
                   ),
             ),
             if (_infoMessage != null) ...[
@@ -666,6 +671,7 @@ class _ForgotPasswordSheetState extends State<_ForgotPasswordSheet> {
                   onPressed: _submitting
                       ? null
                       : () => setState(() {
+                            _codeCtrl.clear();
                             _step = 1;
                             _sheetError = null;
                             _infoMessage = null;

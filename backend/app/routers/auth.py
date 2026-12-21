@@ -476,16 +476,16 @@ def forgot_password(payload: ForgotPasswordRequest, request: Request) -> Dict[st
         )
 
     user = get_user_by_email(email)
-    if user:
+    if user and user.get("password_hash"):
         code = "".join(secrets.choice(RESET_CODE_ALPHABET) for _ in range(6))
-        expires_at = (datetime.now(timezone.utc) + timedelta(minutes=30)).isoformat()
-        reset_id = create_password_reset(
-            email=email,
-            code_hash=hash_reset_code(code),
-            expires_at=expires_at,
-        )
-        if not send_reset_code_email(email, code):
-            mark_password_reset_used(reset_id)
+        if send_reset_code_email(email, code):
+            expires_at = (datetime.now(timezone.utc) + timedelta(minutes=30)).isoformat()
+            create_password_reset(
+                email=email,
+                code_hash=hash_reset_code(code),
+                expires_at=expires_at,
+            )
+        else:
             logger.error("Pengiriman email reset kata sandi gagal untuk %s.", email)
 
     return {
@@ -497,14 +497,13 @@ def forgot_password(payload: ForgotPasswordRequest, request: Request) -> Dict[st
 @router.post("/reset-password")
 def reset_password(payload: ResetPasswordRequest, request: Request) -> Dict[str, str]:
     """Verifikasi kode reset (maks 5 percobaan, kedaluwarsa 30 menit) dan perbarui kata sandi."""
+    email = payload.email.strip().lower()
     enforce_rate_limit(
         bucket="auth_reset_password",
-        subject=client_ip_from_request(request),
+        subject=f"{client_ip_from_request(request)}:{email}",
         limit=10,
         window_seconds=3600,
     )
-
-    email = payload.email.strip().lower()
     if not EMAIL_REGEX.match(email):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
