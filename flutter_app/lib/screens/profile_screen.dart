@@ -22,7 +22,7 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> with WidgetsBindingObserver {
-  String _appVersion = '1.0.2';
+  String _appVersion = '1.0.3';
 
   @override
   void initState() {

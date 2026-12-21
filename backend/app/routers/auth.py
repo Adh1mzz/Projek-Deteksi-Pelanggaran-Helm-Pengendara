@@ -112,6 +112,7 @@ def get_auth_config() -> Dict[str, Any]:
         "google_web_client_id": primary_client_id,
         "google_login_enabled": bool(primary_client_id),
         "google_browser_oauth_enabled": bool(primary_client_id and has_secret),
+        "smtp_configured": settings.is_smtp_configured,
     }
 
 
@@ -454,14 +455,7 @@ def login_with_apple(payload: AppleAuthRequest) -> TokenResponse:
 
 @router.post("/forgot-password")
 def forgot_password(payload: ForgotPasswordRequest, request: Request) -> Dict[str, str]:
-    """Buat kode reset acak 6-8 karakter, simpan hash-nya, dan kirim via SMTP bila tersedia."""
-    enforce_rate_limit(
-        bucket="auth_forgot_password",
-        subject=client_ip_from_request(request),
-        limit=5,
-        window_seconds=3600,
-    )
-
+    """Buat kode reset acak 6 karakter, kirim via SMTP, lalu simpan hash-nya setelah email terkirim."""
     email = payload.email.strip().lower()
     if not EMAIL_REGEX.match(email):
         raise HTTPException(
@@ -475,18 +469,31 @@ def forgot_password(payload: ForgotPasswordRequest, request: Request) -> Dict[st
             detail="Layanan email reset kata sandi belum dikonfigurasi pada server.",
         )
 
+    enforce_rate_limit(
+        bucket="auth_forgot_password",
+        subject=f"{client_ip_from_request(request)}:{email}",
+        limit=5,
+        window_seconds=3600,
+    )
+
     user = get_user_by_email(email)
-    if user and user.get("password_hash"):
+    is_routable_user = bool(
+        user and not str(user.get("email") or "").lower().endswith("@privaterelay.appleid.local")
+    )
+    if is_routable_user:
         code = "".join(secrets.choice(RESET_CODE_ALPHABET) for _ in range(6))
-        if send_reset_code_email(email, code):
-            expires_at = (datetime.now(timezone.utc) + timedelta(minutes=30)).isoformat()
-            create_password_reset(
-                email=email,
-                code_hash=hash_reset_code(code),
-                expires_at=expires_at,
-            )
-        else:
+        if not send_reset_code_email(email, code):
             logger.error("Pengiriman email reset kata sandi gagal untuk %s.", email)
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Gagal mengirim email kode reset. Periksa konfigurasi SMTP server atau coba lagi nanti.",
+            )
+        expires_at = (datetime.now(timezone.utc) + timedelta(minutes=30)).isoformat()
+        create_password_reset(
+            email=email,
+            code_hash=hash_reset_code(code),
+            expires_at=expires_at,
+        )
 
     return {
         "status": "ok",

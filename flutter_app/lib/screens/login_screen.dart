@@ -102,8 +102,23 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
       builder: (_) => _ForgotPasswordSheet(
         initialEmail: prefillEmail,
-        onSuccess: (msg) {
-          if (mounted) _showSnack(msg);
+        onResetSuccess: (email, newPassword, msg) async {
+          if (!mounted) return;
+          _emailController.text = email;
+          _passwordController.clear();
+          final auth = context.read<AuthProvider>();
+          final loggedIn = await auth.login(email: email, password: newPassword);
+          if (!loggedIn) {
+            auth.clearError();
+          }
+          if (!mounted) return;
+          _showSnack(msg);
+          if (loggedIn) {
+            Navigator.of(context).pushAndRemoveUntil(
+              MaterialPageRoute(builder: (_) => const MainNavigationScreen()),
+              (_) => false,
+            );
+          }
         },
       ),
     );
@@ -437,11 +452,12 @@ class _GoogleLogoPainter extends CustomPainter {
 
 class _ForgotPasswordSheet extends StatefulWidget {
   final String initialEmail;
-  final ValueChanged<String> onSuccess;
+  final Future<void> Function(String email, String newPassword, String message)
+      onResetSuccess;
 
   const _ForgotPasswordSheet({
     required this.initialEmail,
-    required this.onSuccess,
+    required this.onResetSuccess,
   });
 
   @override
@@ -492,14 +508,17 @@ class _ForgotPasswordSheetState extends State<_ForgotPasswordSheet> {
           _infoMessage = msg;
         });
       } else {
+        final cleanEmail = _emailCtrl.text.trim();
+        final newPassword = _newPassCtrl.text;
         final msg = await auth.resetPassword(
-          email: _emailCtrl.text,
+          email: cleanEmail,
           code: _codeCtrl.text,
-          newPassword: _newPassCtrl.text,
+          newPassword: newPassword,
         );
-        if (!mounted) return;
-        Navigator.of(context).pop();
-        widget.onSuccess(msg);
+        if (mounted) {
+          Navigator.of(context).pop();
+        }
+        await widget.onResetSuccess(cleanEmail, newPassword, msg);
       }
     } catch (e) {
       if (!mounted) return;

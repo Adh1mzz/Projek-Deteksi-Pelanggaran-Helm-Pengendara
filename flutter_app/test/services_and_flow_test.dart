@@ -492,6 +492,84 @@ void main() {
       expect(fakeAuth.submittedCode, 'A7K9M2');
       expect(fakeAuth.submittedNewPassword, 'sandibaru123');
     });
+
+    testWidgets('Reset kata sandi sukses otomatis login dan masuk ke dashboard Beranda',
+        (WidgetTester tester) async {
+      final client = MockClient((req) async {
+        if (req.url.path == '/api/v1/auth/forgot-password') {
+          return http.Response(
+            jsonEncode({'status': 'ok', 'message': 'Kode reset telah dikirim.'}),
+            200,
+          );
+        }
+        if (req.url.path == '/api/v1/auth/reset-password') {
+          return http.Response(
+            jsonEncode({'status': 'ok', 'message': 'Kata sandi berhasil diperbarui.'}),
+            200,
+          );
+        }
+        if (req.url.path == '/api/v1/auth/login') {
+          final body = jsonDecode(req.body) as Map<String, dynamic>;
+          expect(body['email'], 'petugas@cekhelm.id');
+          expect(body['password'], 'sandibaru123');
+          return http.Response(
+            jsonEncode({
+              'access_token': 'acc-after-reset',
+              'refresh_token': 'ref-after-reset',
+              'user': _sampleUserJson(),
+            }),
+            200,
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final auth = AuthProvider(
+        storageService: _InMemoryStorageService(),
+        authService: AuthService(client: client),
+        profileService: ProfileService(client: client),
+      );
+      final spyDetection = _SpyDetectionProvider(const []);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AuthProvider>.value(value: auth),
+            ChangeNotifierProvider<DetectionProvider>.value(value: spyDetection),
+            ChangeNotifierProvider<ThemeProvider>(create: (_) => ThemeProvider()),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const LoginScreen(),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Lupa kata sandi?'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Email').last,
+        'petugas@cekhelm.id',
+      );
+      await tester.tap(find.text('Kirim Kode Reset'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Kode Reset'),
+        'Z9Y8X7',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Kata Sandi Baru'),
+        'sandibaru123',
+      );
+      await tester.tap(find.text('Simpan Sandi Baru'));
+      await tester.pumpAndSettle();
+
+      expect(auth.isAuthenticated, isTrue);
+      expect(find.text('Ringkasan Hari Ini'), findsOneWidget);
+      expect(find.text('Beranda'), findsWidgets);
+    });
   });
 
   group('Upgrade Total: Model, Profil Verifikasi Telegram ✅ & Navigasi Animasi', () {

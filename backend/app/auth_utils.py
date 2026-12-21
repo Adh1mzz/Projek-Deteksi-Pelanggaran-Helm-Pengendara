@@ -2,6 +2,7 @@
 
 import hashlib
 import logging
+import re
 import smtplib
 import ssl
 import uuid
@@ -270,8 +271,26 @@ def send_reset_code_email(recipient_email: str, code: str) -> bool:
         "Kode ini berlaku selama 30 menit dan hanya dapat digunakan satu kali.\n\n"
         "Jika Anda tidak meminta pengaturan ulang kata sandi, abaikan email ini."
     )
+    msg.add_alternative(
+        "<html><body style='font-family:Arial,sans-serif;color:#0F172A;line-height:1.5'>"
+        "<h3 style='margin-bottom:8px'>Reset Kata Sandi CekHelm</h3>"
+        "<p>Gunakan kode berikut untuk mengatur ulang kata sandi akun Anda:</p>"
+        f"<div style='font-size:24px;font-weight:700;letter-spacing:4px;padding:12px 16px;"
+        "background:#F1F5F9;border-radius:8px;display:inline-block'>"
+        f"{code}</div>"
+        "<p style='font-size:13px;color:#475569;margin-top:12px'>"
+        "Kode berlaku selama 30 menit dan hanya dapat digunakan satu kali. "
+        "Abaikan email ini jika Anda tidak merasa memintanya.</p>"
+        "</body></html>",
+        subtype="html",
+    )
 
     host = settings.smtp_host.strip()
+    smtp_pw = (
+        re.sub(r"\s+", "", settings.smtp_password)
+        if "gmail.com" in host.lower()
+        else settings.smtp_password
+    )
     use_ssl = settings.smtp_use_ssl or settings.smtp_port == 465
     encrypted = use_ssl or settings.smtp_use_tls
     if settings.smtp_user.strip() and not encrypted:
@@ -292,9 +311,10 @@ def send_reset_code_email(recipient_email: str, code: str) -> bool:
                 server.starttls(context=tls_context)
                 server.ehlo()
             if settings.smtp_user.strip():
-                server.login(settings.smtp_user.strip(), settings.smtp_password)
+                server.login(settings.smtp_user.strip(), smtp_pw)
             server.send_message(msg)
             sent = True
+        logger.info("Email kode reset kata sandi berhasil dikirim ke %s.", recipient_email)
         return True
     except smtplib.SMTPAuthenticationError as exc:
         logger.error("Login SMTP ditolak (periksa SMTP_USER/SMTP_PASSWORD atau App Password): %s", exc)
