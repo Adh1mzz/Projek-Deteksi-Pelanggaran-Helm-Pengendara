@@ -46,4 +46,4 @@ def test_bot_rejects_missing_or_default_api_key(monkeypatch: pytest.MonkeyPatch)
 
 def test_app_download_url_points_to_github_releases() -> None:
     src = (BOT_DIR / "bot.py").read_text(encoding="utf-8")
-    assert "https://github.com/Adh1mzz/Projek-Deteksi-Pelanggaran-Helm-Pengendara/releases" in src
+    assert "https://github.com/charape/Projek-Deteksi-Pelanggaran-Helm-Pengendara/releases" in src

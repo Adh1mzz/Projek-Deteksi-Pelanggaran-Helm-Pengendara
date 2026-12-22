@@ -1,14 +1,15 @@
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart'
+    show Clipboard, ClipboardData, SystemUiOverlayStyle;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
 import '../core/theme/app_theme.dart';
 import '../providers/auth_provider.dart';
-import '../services/update_checker_service.dart';
-import '../widgets/helmet_icon.dart';
+import '../widgets/animated_rider_illustration.dart';
 import 'main_navigation_screen.dart';
 import 'register_screen.dart';
 
@@ -19,25 +20,79 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
+class _LoginScreenState extends State<LoginScreen>
+    with SingleTickerProviderStateMixin {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  late final AnimationController _entryController;
+  late final Animation<double> _riderFade;
+  late final Animation<Offset> _riderSlide;
+  late final Animation<double> _formFade;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) UpdateCheckerService.checkAndPrompt(context);
-    });
+    _entryController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1350),
+    );
+    _riderFade = CurvedAnimation(
+      parent: _entryController,
+      curve: const Interval(0.22, 0.58, curve: Curves.easeOut),
+    );
+    _riderSlide = Tween<Offset>(
+      begin: const Offset(0.32, 0),
+      end: Offset.zero,
+    ).animate(
+      CurvedAnimation(
+        parent: _entryController,
+        curve: const Interval(0.24, 1.0, curve: Curves.easeOutQuart),
+      ),
+    );
+    _formFade = CurvedAnimation(
+      parent: _entryController,
+      curve: const Interval(0.08, 0.55, curve: Curves.easeOutCubic),
+    );
+    _entryController.forward();
   }
 
   @override
   void dispose() {
+    _entryController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
+  }
+
+  void _goToDashboard() {
+    Navigator.of(context).pushAndRemoveUntil(
+      PageRouteBuilder<void>(
+        transitionDuration: const Duration(milliseconds: 520),
+        pageBuilder: (_, _, _) => const MainNavigationScreen(),
+        transitionsBuilder: (_, animation, _, child) {
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeInOutCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.035),
+                end: Offset.zero,
+              ).animate(curved),
+              child: ScaleTransition(
+                scale: Tween<double>(begin: 0.985, end: 1.0).animate(curved),
+                child: child,
+              ),
+            ),
+          );
+        },
+      ),
+      (_) => false,
+    );
   }
 
   Future<void> _handleEmailLogin() async {
@@ -52,12 +107,27 @@ class _LoginScreenState extends State<LoginScreen> {
 
     if (!mounted) return;
     if (ok) {
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const MainNavigationScreen()),
-        (_) => false,
-      );
+      _goToDashboard();
     } else if (auth.errorMessage != null) {
-      _showSnack(auth.errorMessage!, isError: true);
+      final msg = auth.errorMessage!;
+      if (msg.toLowerCase().contains('terhubung dengan google/apple') ||
+          msg.toLowerCase().contains('belum memiliki kata sandi')) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(msg),
+            backgroundColor: AppColors.violation,
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 7),
+            action: SnackBarAction(
+              label: 'Atur Sandi',
+              textColor: Colors.white,
+              onPressed: () => _showForgotPasswordSheet(),
+            ),
+          ),
+        );
+      } else {
+        _showSnack(msg, isError: true);
+      }
     }
   }
 
@@ -67,9 +137,38 @@ class _LoginScreenState extends State<LoginScreen> {
     final ok = await auth.loginWithGoogle();
     if (!mounted) return;
     if (ok) {
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const MainNavigationScreen()),
-        (_) => false,
+      _goToDashboard();
+    } else if (auth.lastAuthCancelled) {
+      // Pengguna menutup dialog pilih akun Google secara normal: jangan tampilkan snackbar error
+      return;
+    } else if (auth.lastGoogleConfigError != null) {
+      final cfgErr = auth.lastGoogleConfigError!;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Verifikasi Google Diperlukan'),
+          content: SelectableText(cfgErr.message),
+          actions: [
+            if (cfgErr.sha1.isNotEmpty)
+              TextButton(
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: cfgErr.sha1));
+                  if (!ctx.mounted) return;
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    const SnackBar(
+                      content: Text('SHA-1 APK berhasil disalin.'),
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                },
+                child: const Text('Salin SHA-1'),
+              ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Mengerti'),
+            ),
+          ],
+        ),
       );
     } else if (auth.errorMessage != null) {
       _showSnack(auth.errorMessage!, isError: true);
@@ -82,45 +181,236 @@ class _LoginScreenState extends State<LoginScreen> {
     final ok = await auth.loginWithApple();
     if (!mounted) return;
     if (ok) {
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const MainNavigationScreen()),
-        (_) => false,
-      );
+      _goToDashboard();
     } else if (auth.errorMessage != null) {
       _showSnack(auth.errorMessage!, isError: true);
     }
   }
 
   void _showForgotPasswordSheet() {
-    final typed = _emailController.text.trim();
-    final prefillEmail = typed.contains('@') ? typed : '';
+    final initialText = _emailController.text.trim();
+    final resetEmailCtrl = TextEditingController(
+      text: initialText.contains('@') ? initialText : '',
+    );
+    final codeCtrl = TextEditingController();
+    final newPassCtrl = TextEditingController();
+    final resetFormKey = GlobalKey<FormState>();
+    bool submitting = false;
+    int step = 1; // 1 = minta kode, 2 = masukkan kode + sandi baru
+    String? infoMessage;
+    String? sheetError;
+
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (_) => _ForgotPasswordSheet(
-        initialEmail: prefillEmail,
-        onResetSuccess: (email, newPassword, msg) async {
-          if (!mounted) return;
-          _emailController.text = email;
-          _passwordController.clear();
-          final auth = context.read<AuthProvider>();
-          final loggedIn = await auth.login(email: email, password: newPassword);
-          if (!loggedIn) {
-            auth.clearError();
-          }
-          if (!mounted) return;
-          _showSnack(msg);
-          if (loggedIn) {
-            Navigator.of(context).pushAndRemoveUntil(
-              MaterialPageRoute(builder: (_) => const MainNavigationScreen()),
-              (_) => false,
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return SingleChildScrollView(
+              padding: EdgeInsets.only(
+                left: 20,
+                right: 20,
+                top: 20,
+                bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+              ),
+              child: Form(
+                key: resetFormKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: Colors.grey.shade400,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      step == 1
+                          ? 'Reset Kata Sandi'
+                          : 'Masukkan Kode & Sandi Baru',
+                      style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      step == 1
+                          ? 'Masukkan email akun terdaftar Anda (termasuk akun Google) untuk menerima kode 6 karakter.'
+                          : 'Masukkan kode reset 6 karakter dari Kotak Masuk / Spam email Anda beserta kata sandi baru (minimal 8 karakter). Berlaku 15 menit.',
+                      style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
+                            color: Theme.of(ctx).brightness == Brightness.dark
+                                ? AppColors.darkTextSecondary
+                                : AppColors.lightTextSecondary,
+                          ),
+                    ),
+                    if (infoMessage != null) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        infoMessage!,
+                        style: const TextStyle(
+                          color: AppColors.compliant,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                    if (sheetError != null) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        sheetError!,
+                        style: const TextStyle(
+                          color: AppColors.violation,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    TextFormField(
+                      controller: resetEmailCtrl,
+                      readOnly: step == 2,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: const InputDecoration(
+                        labelText: 'Email',
+                        hintText: 'petugas@instansi.id',
+                        prefixIcon: Icon(LucideIcons.mail),
+                      ),
+                      validator: (v) {
+                        final val = (v ?? '').trim();
+                        if (val.isEmpty || !val.contains('@')) {
+                          return 'Masukkan alamat email yang valid';
+                        }
+                        return null;
+                      },
+                    ),
+                    if (step == 2) ...[
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: codeCtrl,
+                        textCapitalization: TextCapitalization.characters,
+                        decoration: const InputDecoration(
+                          labelText: 'Kode Reset',
+                          hintText: 'Contoh: A7K9M2',
+                          prefixIcon: Icon(LucideIcons.keyRound),
+                        ),
+                        validator: (v) {
+                          if ((v ?? '').trim().length < 6) {
+                            return 'Masukkan kode reset minimal 6 karakter';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: newPassCtrl,
+                        obscureText: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Kata Sandi Baru',
+                          hintText: 'Minimal 8 karakter',
+                          prefixIcon: Icon(LucideIcons.lock),
+                        ),
+                        validator: (v) {
+                          if ((v ?? '').length < 8) {
+                            return 'Kata sandi baru minimal 8 karakter';
+                          }
+                          return null;
+                        },
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: submitting
+                            ? null
+                            : () async {
+                                if (!(resetFormKey.currentState?.validate() ?? false)) {
+                                  return;
+                                }
+                                setSheetState(() {
+                                  submitting = true;
+                                  sheetError = null;
+                                });
+                                try {
+                                  final auth = context.read<AuthProvider>();
+                                  if (step == 1) {
+                                    final msg = await auth
+                                        .requestPasswordReset(resetEmailCtrl.text);
+                                    setSheetState(() {
+                                      submitting = false;
+                                      step = 2;
+                                      infoMessage = msg;
+                                    });
+                                  } else {
+                                    final msg = await auth.resetPassword(
+                                      email: resetEmailCtrl.text,
+                                      code: codeCtrl.text,
+                                      newPassword: newPassCtrl.text,
+                                    );
+                                    if (ctx.mounted) Navigator.of(ctx).pop();
+                                    if (mounted) _showSnack(msg);
+                                  }
+                                } catch (e) {
+                                  setSheetState(() {
+                                    submitting = false;
+                                    sheetError = e.toString();
+                                  });
+                                }
+                              },
+                        child: submitting
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : Text(step == 1 ? 'Kirim Kode Reset' : 'Simpan Sandi Baru'),
+                      ),
+                    ),
+                    if (step == 1)
+                      Center(
+                        child: TextButton(
+                          onPressed: submitting
+                              ? null
+                              : () => setSheetState(() {
+                                    step = 2;
+                                    sheetError = null;
+                                  }),
+                          child: const Text('Sudah punya kode reset?'),
+                        ),
+                      )
+                    else
+                      Center(
+                        child: TextButton(
+                          onPressed: submitting
+                              ? null
+                              : () => setSheetState(() {
+                                    step = 1;
+                                    codeCtrl.clear();
+                                    infoMessage = null;
+                                    sheetError = null;
+                                  }),
+                          child: const Text('Minta ulang kode / ganti email'),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             );
-          }
-        },
-      ),
+          },
+        );
+      },
     );
   }
 
@@ -140,40 +430,101 @@ class _LoginScreenState extends State<LoginScreen> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final showAppleButton = !kIsWeb && Platform.isIOS;
+    final headerHeight = (MediaQuery.sizeOf(context).height * 0.30).clamp(190.0, 260.0);
+    final topPad = MediaQuery.paddingOf(context).top;
 
-    return Scaffold(
-      resizeToAvoidBottomInset: true,
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            return SingleChildScrollView(
-              physics: AppTheme.platformScrollPhysics,
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: constraints.maxHeight - 40,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        resizeToAvoidBottomInset: true,
+        body: SingleChildScrollView(
+          physics: AppTheme.platformScrollPhysics,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Header Gradien Melengkung dengan Logo & Ilustrasi Pengendara Lottie
+              Container(
+                height: headerHeight + topPad,
+                padding: EdgeInsets.fromLTRB(22, topPad + 12, 12, 16),
+                decoration: BoxDecoration(
+                  gradient: isDark
+                      ? AppColors.heroDarkGradient
+                      : AppColors.heroLightGradient,
+                  borderRadius: const BorderRadius.vertical(
+                    bottom: Radius.circular(28),
+                  ),
                 ),
-                child: IntrinsicHeight(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const SizedBox(height: 18),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Container(
-                          width: 56,
-                          height: 56,
-                          decoration: BoxDecoration(
-                            color: isDark ? AppColors.primaryBlue : AppColors.navy,
-                            borderRadius: BorderRadius.circular(16),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      flex: 5,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Image.asset(
+                            'assets/icons/logo-helm3.png',
+                            width: 64,
+                            height: 64,
+                            fit: BoxFit.contain,
                           ),
-                          child: const HelmetIcon(
-                            color: Colors.white,
-                            size: 30,
+                          const SizedBox(height: 10),
+                          ShaderMask(
+                            shaderCallback: (bounds) => const LinearGradient(
+                              colors: [
+                                Color(0xFFF8FAFC),
+                                Color(0xFFA7F3D0),
+                                Color(0xFF34D399),
+                              ],
+                            ).createShader(bounds),
+                            child: Text(
+                              'CekHelm',
+                              style: theme.textTheme.headlineSmall?.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.5,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Deteksi helm & plat nomor',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: Colors.white.withValues(alpha: 0.84),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      flex: 6,
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: FadeTransition(
+                          opacity: _riderFade,
+                          child: SlideTransition(
+                            position: _riderSlide,
+                            child: const AnimatedRiderIllustration(
+                              width: 224,
+                              height: 168,
+                              onDarkGradient: true,
+                              idleCycles: 3,
+                            ),
                           ),
                         ),
                       ),
-                      const SizedBox(height: 20),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
+                child: FadeTransition(
+                  opacity: _formFade,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
                       Text(
                         'Masuk ke Akun',
                         style: theme.textTheme.headlineSmall?.copyWith(
@@ -190,7 +541,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               : AppColors.lightTextSecondary,
                         ),
                       ),
-                      const SizedBox(height: 28),
+                      const SizedBox(height: 24),
                       Form(
                         key: _formKey,
                         child: Column(
@@ -264,16 +615,23 @@ class _LoginScreenState extends State<LoginScreen> {
                             const SizedBox(height: 8),
                             FilledButton(
                               onPressed: auth.isLoading ? null : _handleEmailLogin,
-                              child: auth.isLoading
-                                  ? const SizedBox(
-                                      width: 22,
-                                      height: 22,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2.4,
-                                        color: Colors.white,
+                              child: AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 200),
+                                child: auth.isLoading
+                                    ? const SizedBox(
+                                        key: ValueKey('loading'),
+                                        width: 22,
+                                        height: 22,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.4,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : const Text(
+                                        'Masuk',
+                                        key: ValueKey('label'),
                                       ),
-                                    )
-                                  : const Text('Masuk'),
+                              ),
                             ),
                           ],
                         ),
@@ -297,7 +655,6 @@ class _LoginScreenState extends State<LoginScreen> {
                         ],
                       ),
                       const SizedBox(height: 20),
-                      // Tombol Google putih bersih dengan ikon resmi bergaya G
                       SizedBox(
                         height: 52,
                         child: OutlinedButton(
@@ -310,12 +667,12 @@ class _LoginScreenState extends State<LoginScreen> {
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          child: Row(
+                          child: const Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              const _GoogleLogoMark(),
-                              const SizedBox(width: 12),
-                              const Text(
+                              _GoogleLogoMark(),
+                              SizedBox(width: 12),
+                              Text(
                                 'Masuk dengan Google',
                                 style: TextStyle(
                                   fontSize: 15,
@@ -344,7 +701,6 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                       ],
-                      const Spacer(),
                       const SizedBox(height: 24),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -380,13 +736,12 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 8),
                     ],
                   ),
                 ),
               ),
-            );
-          },
+            ],
+          ),
         ),
       ),
     );
@@ -418,23 +773,18 @@ class _GoogleLogoPainter extends CustomPainter {
       ..strokeWidth = stroke
       ..strokeCap = StrokeCap.butt;
 
-    // Merah (atas)
     paint.color = const Color(0xFFEA4335);
     canvas.drawArc(rect, -2.55, 1.85, false, paint);
 
-    // Kuning (kiri)
     paint.color = const Color(0xFFFBBC05);
     canvas.drawArc(rect, 2.55, 1.18, false, paint);
 
-    // Hijau (bawah)
     paint.color = const Color(0xFF34A853);
     canvas.drawArc(rect, 0.72, 1.83, false, paint);
 
-    // Biru (kanan)
     paint.color = const Color(0xFF4285F4);
     canvas.drawArc(rect, -0.15, 0.88, false, paint);
 
-    // Batang horizontal huruf G
     final barPaint = Paint()
       ..color = const Color(0xFF4285F4)
       ..strokeWidth = stroke
@@ -448,259 +798,4 @@ class _GoogleLogoPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class _ForgotPasswordSheet extends StatefulWidget {
-  final String initialEmail;
-  final Future<void> Function(String email, String newPassword, String message)
-      onResetSuccess;
-
-  const _ForgotPasswordSheet({
-    required this.initialEmail,
-    required this.onResetSuccess,
-  });
-
-  @override
-  State<_ForgotPasswordSheet> createState() => _ForgotPasswordSheetState();
-}
-
-class _ForgotPasswordSheetState extends State<_ForgotPasswordSheet> {
-  final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _emailCtrl;
-  final _codeCtrl = TextEditingController();
-  final _newPassCtrl = TextEditingController();
-
-  bool _submitting = false;
-  bool _obscureNewPassword = true;
-  int _step = 1;
-  String? _infoMessage;
-  String? _sheetError;
-
-  @override
-  void initState() {
-    super.initState();
-    _emailCtrl = TextEditingController(text: widget.initialEmail);
-  }
-
-  @override
-  void dispose() {
-    _emailCtrl.dispose();
-    _codeCtrl.dispose();
-    _newPassCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
-    setState(() {
-      _submitting = true;
-      _sheetError = null;
-    });
-
-    try {
-      final auth = context.read<AuthProvider>();
-      if (_step == 1) {
-        final msg = await auth.requestPasswordReset(_emailCtrl.text);
-        if (!mounted) return;
-        setState(() {
-          _submitting = false;
-          _step = 2;
-          _infoMessage = msg;
-        });
-      } else {
-        final cleanEmail = _emailCtrl.text.trim();
-        final newPassword = _newPassCtrl.text;
-        final msg = await auth.resetPassword(
-          email: cleanEmail,
-          code: _codeCtrl.text,
-          newPassword: newPassword,
-        );
-        if (mounted) {
-          Navigator.of(context).pop();
-        }
-        await widget.onResetSuccess(cleanEmail, newPassword, msg);
-      }
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _submitting = false;
-        _sheetError = e.toString();
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return SingleChildScrollView(
-      padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 20,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
-      ),
-      child: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade400,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              _step == 1 ? 'Reset Kata Sandi' : 'Masukkan Kode & Sandi Baru',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              _step == 1
-                  ? 'Masukkan email akun Anda untuk menerima kode pengaturan ulang kata sandi.'
-                  : 'Masukkan kode reset 6 karakter yang dikirim ke email Anda beserta kata sandi baru (minimal 8 karakter).',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: isDark
-                        ? AppColors.darkTextSecondary
-                        : AppColors.lightTextSecondary,
-                  ),
-            ),
-            if (_infoMessage != null) ...[
-              const SizedBox(height: 10),
-              Text(
-                _infoMessage!,
-                style: const TextStyle(
-                  color: AppColors.compliant,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-            if (_sheetError != null) ...[
-              const SizedBox(height: 10),
-              Text(
-                _sheetError!,
-                style: const TextStyle(
-                  color: AppColors.violation,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-            const SizedBox(height: 14),
-            TextFormField(
-              controller: _emailCtrl,
-              readOnly: _step == 2,
-              keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(
-                labelText: 'Email',
-                hintText: 'petugas@instansi.id',
-                prefixIcon: Icon(LucideIcons.mail),
-              ),
-              validator: (v) {
-                final val = (v ?? '').trim();
-                if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(val)) {
-                  return 'Masukkan alamat email yang valid';
-                }
-                return null;
-              },
-            ),
-            if (_step == 2) ...[
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _codeCtrl,
-                textCapitalization: TextCapitalization.characters,
-                decoration: const InputDecoration(
-                  labelText: 'Kode Reset',
-                  hintText: 'Contoh: A7K9M2',
-                  prefixIcon: Icon(LucideIcons.keyRound),
-                ),
-                validator: (v) {
-                  if ((v ?? '').trim().length < 6) {
-                    return 'Masukkan kode reset minimal 6 karakter';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _newPassCtrl,
-                obscureText: _obscureNewPassword,
-                decoration: InputDecoration(
-                  labelText: 'Kata Sandi Baru',
-                  hintText: 'Minimal 8 karakter',
-                  prefixIcon: const Icon(LucideIcons.lock),
-                  suffixIcon: IconButton(
-                    onPressed: () => setState(
-                      () => _obscureNewPassword = !_obscureNewPassword,
-                    ),
-                    icon: Icon(
-                      _obscureNewPassword ? LucideIcons.eye : LucideIcons.eyeOff,
-                    ),
-                  ),
-                ),
-                validator: (v) {
-                  if ((v ?? '').length < 8) {
-                    return 'Kata sandi baru minimal 8 karakter';
-                  }
-                  return null;
-                },
-              ),
-            ],
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: _submitting ? null : _submit,
-                child: _submitting
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : Text(_step == 1 ? 'Kirim Kode Reset' : 'Simpan Sandi Baru'),
-              ),
-            ),
-            if (_step == 1)
-              Center(
-                child: TextButton(
-                  onPressed: _submitting
-                      ? null
-                      : () => setState(() {
-                            _step = 2;
-                            _sheetError = null;
-                          }),
-                  child: const Text('Sudah punya kode reset?'),
-                ),
-              )
-            else
-              Center(
-                child: TextButton(
-                  onPressed: _submitting
-                      ? null
-                      : () => setState(() {
-                            _codeCtrl.clear();
-                            _step = 1;
-                            _sheetError = null;
-                            _infoMessage = null;
-                          }),
-                  child: const Text('Kirim ulang kode reset'),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
 }

@@ -28,11 +28,14 @@ class Settings(BaseSettings):
     fallback_model: str = "yolo11n.pt"
     confidence_threshold: float = 0.25
     rider_min_conf: float = 0.40
-    helmet_min_conf: float = 0.35
-    without_helmet_min_conf: float = 0.45
+    helmet_min_conf: float = 0.40
+    without_helmet_min_conf: float = 0.40
     plate_min_conf: float = 0.30
     head_conflict_iou: float = 0.30
     rider_dedup_iou: float = 0.50
+    enable_open_face_helmet_override: bool = False
+    enable_pedestrian_geometry_filter: bool = True
+    rider_max_aspect_ratio: float = 3.05
     max_file_size_mb: int = 10
     ocr_languages: str = "en"
     telegram_bot_username: str = "DeteksiPelanggaran_bot"
@@ -46,6 +49,7 @@ class Settings(BaseSettings):
     refresh_token_expire_days: int = 30
     google_web_client_id: str = ""
     google_web_client_secret: str = ""
+    android_registered_sha1s: str = "30:6D:AC:78:B9:17:A5:2A:9C:BB:FD:6D:78:03:D6:70:61:26:B4:26,82:6A:6A:23:57:49:73:21:B1:1F:B8:2E:11:BC:26:D6:83:FD:59:59"
     apple_client_id: str = ""
 
     # Akun Administrator bawaan (dapat diubah via .env)
@@ -57,16 +61,15 @@ class Settings(BaseSettings):
     cors_allow_origins: str = ""
     detection_retention_days: int = 0
     max_concurrent_inferences: int = 2
-    inference_imgsz: int = 416
+    inference_imgsz: int = 640
 
     # SMTP untuk reset kata sandi
+    reset_code_expire_minutes: int = 15
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_user: str = ""
     smtp_password: str = ""
     smtp_from: str = ""
-    smtp_use_ssl: bool = False
-    smtp_use_tls: bool = True
 
     # Penyimpanan lokal SQLite & file upload
     database_path: str = str(BACKEND_DIR / "data" / "app.db")
@@ -77,14 +80,6 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
-
-    @property
-    def is_smtp_configured(self) -> bool:
-        if not self.smtp_host.strip():
-            return False
-        if self.smtp_user.strip() and not self.smtp_password.strip():
-            return False
-        return True
 
     @property
     def max_file_size_bytes(self) -> int:

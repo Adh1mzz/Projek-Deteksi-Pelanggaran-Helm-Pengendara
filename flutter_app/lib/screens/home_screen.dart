@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
@@ -7,11 +7,10 @@ import '../core/theme/app_theme.dart';
 import '../models/detection_model.dart';
 import '../providers/auth_provider.dart';
 import '../providers/detection_provider.dart';
-import '../services/update_checker_service.dart';
 import '../widgets/user_avatar.dart';
 import 'view_profile_screen.dart';
 
-class HomeScreen extends StatefulWidget {
+class HomeScreen extends StatelessWidget {
   final VoidCallback onQuickCapture;
   final VoidCallback onQuickGallery;
   final VoidCallback onViewAllHistory;
@@ -22,19 +21,6 @@ class HomeScreen extends StatefulWidget {
     required this.onQuickGallery,
     required this.onViewAllHistory,
   });
-
-  @override
-  State<HomeScreen> createState() => _HomeScreenState();
-}
-
-class _HomeScreenState extends State<HomeScreen> {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) UpdateCheckerService.checkAndPrompt(context);
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -131,7 +117,18 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 20),
 
               // Kartu Ringkasan Hari Ini (Hero Gradient Elegan)
-              Container(
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: 1),
+                duration: const Duration(milliseconds: 420),
+                curve: Curves.easeOutCubic,
+                builder: (context, value, child) => Opacity(
+                  opacity: value,
+                  child: Transform.translate(
+                    offset: Offset(0, 12 * (1 - value)),
+                    child: child,
+                  ),
+                ),
+                child: Container(
                 decoration: BoxDecoration(
                   gradient: isDark
                       ? AppColors.heroDarkGradient
@@ -210,6 +207,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
               ),
+              ),
               const SizedBox(height: 16),
 
               // Kartu Aksi Cepat
@@ -229,7 +227,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton.icon(
-                          onPressed: widget.onQuickCapture,
+                          onPressed: onQuickCapture,
                           icon: const Icon(LucideIcons.camera),
                           label: const Text('Ambil Foto Pemeriksaan'),
                         ),
@@ -238,7 +236,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       SizedBox(
                         width: double.infinity,
                         child: OutlinedButton.icon(
-                          onPressed: widget.onQuickGallery,
+                          onPressed: onQuickGallery,
                           icon: const Icon(LucideIcons.images),
                           label: const Text('Pilih dari Galeri'),
                         ),
@@ -260,7 +258,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                   TextButton(
-                    onPressed: widget.onViewAllHistory,
+                    onPressed: onViewAllHistory,
                     child: const Text('Lihat semua'),
                   ),
                 ],
@@ -349,7 +347,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         padding: const EdgeInsets.only(bottom: 10),
                         child: _RecentInspectionTile(
                           record: item,
-                          onTap: widget.onViewAllHistory,
+                          onTap: onViewAllHistory,
                         ),
                       ),
                     ),

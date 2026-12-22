@@ -2,14 +2,13 @@
 
 import hashlib
 import logging
-import re
 import smtplib
 import ssl
 import uuid
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 import bcrypt
 import jwt
@@ -250,85 +249,126 @@ def verify_apple_identity_token(identity_token: str) -> Dict[str, Any]:
         ) from exc
 
 
-def send_reset_code_email(recipient_email: str, code: str) -> bool:
-    """Kirim kode reset kata sandi lewat SMTP STARTTLS jika dikonfigurasi."""
-    if not settings.is_smtp_configured:
-        logger.warning(
-            "SMTP_HOST belum dikonfigurasi; email kode reset kata sandi untuk %s tidak dikirim.",
-            recipient_email,
-        )
+def merge_auth_provider(existing: str, add: str) -> str:
+    """Gabungkan provider autentikasi ganda (mis. 'google' + 'local' -> 'google,local')."""
+    tokens = [t.strip().lower() for t in (existing or "").split(",") if t.strip()]
+    normalized = []
+    for t in tokens:
+        mapped = "local" if t == "email" else t
+        if mapped not in normalized:
+            normalized.append(mapped)
+    target = "local" if add.strip().lower() == "email" else add.strip().lower()
+    if target and target not in normalized:
+        normalized.append(target)
+    if not normalized:
+        return add.strip().lower() or "email"
+    # Urutan deterministik agar konsisten di database
+    priority = {"google": 0, "apple": 1, "local": 2}
+    normalized.sort(key=lambda x: priority.get(x, 9))
+    if normalized == ["local"]:
+        return "email"
+    return ",".join(normalized)
+
+
+def is_smtp_configured() -> bool:
+    """True bila konfigurasi SMTP backend lengkap dan siap mengirim email."""
+    host = settings.smtp_host.strip()
+    user = settings.smtp_user.strip()
+    password = settings.smtp_password.strip()
+    if not host:
         return False
+    if user and not password:
+        return False
+    return True
+
+
+def send_reset_code_email(
+    recipient_email: str,
+    code: str,
+    expire_minutes: int = 15,
+) -> Tuple[bool, str]:
+    """Kirim kode reset kata sandi lewat SMTP (STARTTLS 587 / SSL 465) dengan error detail jujur."""
+    host = settings.smtp_host.strip()
+    port = int(settings.smtp_port or 587)
+    user = settings.smtp_user.strip()
+    password = settings.smtp_password.strip()
+    sender = settings.smtp_from.strip() or user
+
+    if not host:
+        msg = "SMTP_HOST belum dikonfigurasi pada server."
+        logger.error("Pengiriman email reset ke %s gagal: %s", recipient_email, msg)
+        return False, msg
+
+    if user and not password:
+        msg = "SMTP_PASSWORD / App Password belum dikonfigurasi pada server."
+        logger.error("Pengiriman email reset ke %s gagal: %s", recipient_email, msg)
+        return False, msg
+
+    if not sender:
+        msg = "SMTP_FROM atau SMTP_USER belum dikonfigurasi pada server."
+        logger.error("Pengiriman email reset ke %s gagal: %s", recipient_email, msg)
+        return False, msg
 
     msg = EmailMessage()
-    msg["Subject"] = "Kode Reset Kata Sandi - CekHelm"
-    msg["From"] = settings.smtp_from.strip() or settings.smtp_user.strip() or "noreply@cekhelm.local"
+    msg["Subject"] = f"Kode Reset Kata Sandi CekHelm: {code}"
+    msg["From"] = f"CekHelm <{sender}>" if "<" not in sender else sender
     msg["To"] = recipient_email
+    msg["Reply-To"] = sender
     msg["Date"] = formatdate(localtime=True)
-    msg["Message-ID"] = make_msgid()
-    msg.set_content(
+    domain = sender.split("@")[-1].rstrip(">").strip() if "@" in sender else "cekhelm.local"
+    msg["Message-ID"] = make_msgid(domain=domain)
+
+    plain_body = (
         "Halo,\n\n"
         f"Kode pengaturan ulang kata sandi akun CekHelm Anda adalah: {code}\n"
-        "Kode ini berlaku selama 30 menit dan hanya dapat digunakan satu kali.\n\n"
+        f"Kode ini berlaku selama {expire_minutes} menit dan hanya dapat digunakan satu kali.\n\n"
+        "Masukkan kode tersebut di aplikasi CekHelm untuk menetapkan kata sandi baru Anda.\n"
         "Jika Anda tidak meminta pengaturan ulang kata sandi, abaikan email ini."
     )
-    msg.add_alternative(
-        "<html><body style='font-family:Arial,sans-serif;color:#0F172A;line-height:1.5'>"
-        "<h3 style='margin-bottom:8px'>Reset Kata Sandi CekHelm</h3>"
-        "<p>Gunakan kode berikut untuk mengatur ulang kata sandi akun Anda:</p>"
-        f"<div style='font-size:24px;font-weight:700;letter-spacing:4px;padding:12px 16px;"
-        "background:#F1F5F9;border-radius:8px;display:inline-block'>"
-        f"{code}</div>"
-        "<p style='font-size:13px;color:#475569;margin-top:12px'>"
-        "Kode berlaku selama 30 menit dan hanya dapat digunakan satu kali. "
-        "Abaikan email ini jika Anda tidak merasa memintanya.</p>"
-        "</body></html>",
-        subtype="html",
+    html_body = (
+        "<html><body style='font-family:Segoe UI,Arial,sans-serif;background:#F5F7FC;padding:24px;color:#0F172A;'>"
+        "<div style='max-width:480px;margin:0 auto;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:16px;padding:28px;'>"
+        "<h2 style='margin:0 0 8px;color:#0F295C;'>Reset Kata Sandi CekHelm</h2>"
+        "<p style='margin:0 0 18px;color:#475569;font-size:14px;'>"
+        "Gunakan kode verifikasi 6 karakter berikut untuk mengatur ulang atau mengaktifkan kata sandi manual akun Anda:"
+        "</p>"
+        "<div style='background:#EFF6FF;border:1px solid #BFDBFE;border-radius:12px;padding:16px;text-align:center;"
+        "font-size:28px;font-weight:800;letter-spacing:8px;color:#1D4ED8;font-family:monospace;'>"
+        f"{code}"
+        "</div>"
+        f"<p style='margin:18px 0 8px;color:#475569;font-size:13px;'>Kode ini berlaku selama <b>{expire_minutes} menit</b> "
+        "dan hanya dapat digunakan <b>satu kali</b>.</p>"
+        "<p style='margin:0;color:#64748B;font-size:12px;'>Jika Anda tidak meminta kode ini, silakan abaikan email ini.</p>"
+        "</div></body></html>"
     )
-
-    host = settings.smtp_host.strip()
-    smtp_pw = (
-        re.sub(r"\s+", "", settings.smtp_password)
-        if "gmail.com" in host.lower()
-        else settings.smtp_password
-    )
-    use_ssl = settings.smtp_use_ssl or settings.smtp_port == 465
-    encrypted = use_ssl or settings.smtp_use_tls
-    if settings.smtp_user.strip() and not encrypted:
-        logger.error("Kredensial SMTP ditolak pada koneksi tanpa enkripsi (aktifkan TLS/SSL).")
-        return False
+    msg.set_content(plain_body)
+    msg.add_alternative(html_body, subtype="html")
 
     tls_context = ssl.create_default_context()
-    sent = False
     try:
-        server_ctx = (
-            smtplib.SMTP_SSL(host, settings.smtp_port, timeout=15, context=tls_context)
-            if use_ssl
-            else smtplib.SMTP(host, settings.smtp_port, timeout=15)
-        )
-        with server_ctx as server:
-            server.ehlo()
-            if not use_ssl and settings.smtp_use_tls:
+        if port == 465:
+            with smtplib.SMTP_SSL(host, port, timeout=20, context=tls_context) as server:
+                if user:
+                    server.login(user, password)
+                server.send_message(msg)
+        else:
+            with smtplib.SMTP(host, port, timeout=20) as server:
+                server.ehlo()
                 server.starttls(context=tls_context)
                 server.ehlo()
-            if settings.smtp_user.strip():
-                server.login(settings.smtp_user.strip(), smtp_pw)
-            server.send_message(msg)
-            sent = True
-        logger.info("Email kode reset kata sandi berhasil dikirim ke %s.", recipient_email)
-        return True
+                if user:
+                    server.login(user, password)
+                server.send_message(msg)
+        logger.info("Email kode reset kata sandi berhasil dikirim ke %s via %s:%d", recipient_email, host, port)
+        return True, ""
     except smtplib.SMTPAuthenticationError as exc:
-        logger.error("Login SMTP ditolak (periksa SMTP_USER/SMTP_PASSWORD atau App Password): %s", exc)
-    except smtplib.SMTPException as exc:
-        if sent:
-            logger.warning("Email terkirim, tetapi penutupan sesi SMTP gagal: %s", exc)
-            return True
-        logger.error("Gagal mengirim email reset kata sandi via SMTP: %s", exc)
-    except OSError as exc:
-        if sent:
-            logger.warning("Email terkirim, tetapi koneksi SMTP gagal ditutup: %s", exc)
-            return True
-        logger.error("Tidak dapat terhubung ke server SMTP %s:%s: %s", host, settings.smtp_port, exc)
-    return False
+        err = f"Autentikasi SMTP ditolak ({exc.smtp_code}). Pastikan menggunakan App Password Gmail."
+        logger.error("SMTP auth error saat kirim ke %s: %s", recipient_email, exc)
+        return False, err
+    except Exception as exc:
+        err = f"Koneksi/pengiriman SMTP gagal: {exc}"
+        logger.exception("Gagal mengirim email reset kata sandi ke %s via %s:%d", recipient_email, host, port)
+        return False, err
 
 
 def get_current_user(

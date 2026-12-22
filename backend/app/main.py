@@ -29,12 +29,6 @@ from .routers import telegram as telegram_router
 from .schemas import DetectResponse, DetectionItem, HealthResponse, RiderSummary
 from .security import validate_and_read_image, verify_api_key
 
-if not logging.getLogger().handlers:
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-    )
-
 logger = logging.getLogger(__name__)
 
 # Validasi konfigurasi keamanan & inisialisasi SQLite sebelum mount StaticFiles
@@ -48,10 +42,6 @@ _inference_semaphore = threading.Semaphore(max(1, settings.max_concurrent_infere
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    logger.info(
-        "Memulai backend CekHelm (SMTP siap: %s).",
-        settings.is_smtp_configured,
-    )
     cleanup_expired_detections(settings.detection_retention_days)
     # Muat model YOLO & EasyOCR saat startup agar permintaan pertama tidak lambat
     try:
@@ -72,8 +62,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
-    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
-    allow_credentials=True,
+    allow_credentials=bool(settings.cors_origin_list),
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-API-Key"],
 )

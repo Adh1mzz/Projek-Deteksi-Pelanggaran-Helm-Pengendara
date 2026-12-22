@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
@@ -464,10 +464,24 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                     color: Colors.white,
                                   ),
                                 ),
-                                child: _HistoryCard(
-                                  record: item,
-                                  onTap: () => _openDetailSheet(item),
-                                  onDelete: () => _confirmAndDelete(item),
+                                child: TweenAnimationBuilder<double>(
+                                  tween: Tween(begin: 0, end: 1),
+                                  duration: Duration(
+                                    milliseconds: 280 + (index.clamp(0, 5) * 45),
+                                  ),
+                                  curve: Curves.easeOutCubic,
+                                  builder: (context, value, child) => Opacity(
+                                    opacity: value,
+                                    child: Transform.translate(
+                                      offset: Offset(0, 12 * (1 - value)),
+                                      child: child,
+                                    ),
+                                  ),
+                                  child: _HistoryCard(
+                                    record: item,
+                                    onTap: () => _openDetailSheet(item),
+                                    onDelete: () => _confirmAndDelete(item),
+                                  ),
                                 ),
                               );
                             },

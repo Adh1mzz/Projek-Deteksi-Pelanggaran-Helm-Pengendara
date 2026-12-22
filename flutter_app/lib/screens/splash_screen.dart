@@ -1,9 +1,10 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/constants/api_config.dart';
 import '../core/theme/app_theme.dart';
 import '../providers/auth_provider.dart';
+import '../widgets/animated_rider_illustration.dart';
 import '../widgets/helmet_icon.dart';
 import 'login_screen.dart';
 import 'main_navigation_screen.dart';
@@ -15,11 +16,73 @@ class SplashScreen extends StatefulWidget {
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen> {
+class _SplashScreenState extends State<SplashScreen>
+    with TickerProviderStateMixin {
+  late final AnimationController _entryController;
+  late final AnimationController _exitController;
+  late final Animation<double> _riderSlide;
+  late final Animation<double> _titleOpacity;
+  late final Animation<double> _titleSlide;
+  late final Animation<double> _subtitleOpacity;
+  late final Animation<double> _subtitleSlide;
+  late final Animation<double> _exitSlide;
+  late final Animation<double> _exitFade;
+
   @override
   void initState() {
     super.initState();
+    _entryController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1850),
+    );
+    _exitController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 650),
+    );
+
+    _riderSlide = Tween<double>(begin: -1.15, end: 0).animate(
+      CurvedAnimation(
+        parent: _entryController,
+        curve: const Interval(0.0, 0.38, curve: Curves.easeOutCubic),
+      ),
+    );
+    _titleOpacity = CurvedAnimation(
+      parent: _entryController,
+      curve: const Interval(0.54, 0.76, curve: Curves.easeOut),
+    );
+    _titleSlide = Tween<double>(begin: 14, end: 0).animate(
+      CurvedAnimation(
+        parent: _entryController,
+        curve: const Interval(0.54, 0.76, curve: Curves.easeOutCubic),
+      ),
+    );
+    _subtitleOpacity = CurvedAnimation(
+      parent: _entryController,
+      curve: const Interval(0.73, 0.95, curve: Curves.easeOut),
+    );
+    _subtitleSlide = Tween<double>(begin: 12, end: 0).animate(
+      CurvedAnimation(
+        parent: _entryController,
+        curve: const Interval(0.73, 0.95, curve: Curves.easeOutCubic),
+      ),
+    );
+
+    _exitSlide = Tween<double>(begin: 0, end: 1.35).animate(
+      CurvedAnimation(parent: _exitController, curve: Curves.easeInOutCubic),
+    );
+    _exitFade = Tween<double>(begin: 1, end: 0).animate(
+      CurvedAnimation(parent: _exitController, curve: Curves.easeIn),
+    );
+
+    _entryController.forward();
     WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrap());
+  }
+
+  @override
+  void dispose() {
+    _entryController.dispose();
+    _exitController.dispose();
+    super.dispose();
   }
 
   Future<void> _bootstrap() async {
@@ -34,13 +97,31 @@ class _SplashScreenState extends State<SplashScreen> {
     }
 
     final auth = context.read<AuthProvider>();
-    final hasSession = await auth.checkSavedSession();
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final results = await Future.wait<dynamic>([
+      auth.checkSavedSession(),
+      Future<void>.delayed(Duration(milliseconds: disableAnimations ? 0 : 2800)),
+    ]);
+    final hasSession = results.first as bool;
     if (!mounted) return;
 
+    if (!disableAnimations) {
+      await _exitController.forward();
+      if (!mounted) return;
+    }
+
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
-        builder: (_) =>
+      PageRouteBuilder<void>(
+        transitionDuration: const Duration(milliseconds: 450),
+        pageBuilder: (_, _, _) =>
             hasSession ? const MainNavigationScreen() : const LoginScreen(),
+        transitionsBuilder: (_, animation, _, child) => FadeTransition(
+          opacity: CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          ),
+          child: child,
+        ),
       ),
     );
   }
@@ -48,48 +129,82 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final screenW = MediaQuery.sizeOf(context).width;
+
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 84,
-                height: 84,
-                decoration: BoxDecoration(
-                  color: isDark ? AppColors.primaryBlue : AppColors.navy,
-                  borderRadius: BorderRadius.circular(22),
-                ),
-                child: const HelmetIcon(
-                  size: 44,
-                  color: Colors.white,
-                ),
-              ),
-              const SizedBox(height: 20),
-              Text(
-                'CekHelm',
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.4,
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: isDark
+              ? AppColors.heroDarkGradient
+              : AppColors.heroLightGradient,
+        ),
+        child: SafeArea(
+          child: Center(
+            child: AnimatedBuilder(
+              animation: Listenable.merge([_entryController, _exitController]),
+              builder: (context, _) {
+                final riderOffsetX =
+                    (_riderSlide.value + _exitSlide.value) * screenW * 0.6;
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Transform.translate(
+                      offset: Offset(riderOffsetX, 0),
+                      child: const AnimatedRiderIllustration(
+                        width: 248,
+                        height: 176,
+                        onDarkGradient: true,
+                      ),
                     ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Pencatatan Kepatuhan Helm & Plat Nomor',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: isDark
-                          ? AppColors.darkTextSecondary
-                          : AppColors.lightTextSecondary,
+                    const SizedBox(height: 12),
+                    Opacity(
+                      opacity: (_titleOpacity.value * _exitFade.value)
+                          .clamp(0.0, 1.0),
+                      child: Transform.translate(
+                        offset: Offset(0, _titleSlide.value),
+                        child: ShaderMask(
+                          shaderCallback: (bounds) => const LinearGradient(
+                            colors: [
+                              Color(0xFFF8FAFC),
+                              Color(0xFFA7F3D0),
+                              Color(0xFF34D399),
+                            ],
+                          ).createShader(bounds),
+                          child: Text(
+                            'CekHelm',
+                            style: Theme.of(context)
+                                .textTheme
+                                .headlineMedium
+                                ?.copyWith(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.6,
+                                ),
+                          ),
+                        ),
+                      ),
                     ),
-              ),
-              const SizedBox(height: 32),
-              const SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(strokeWidth: 2.6),
-              ),
-            ],
+                    const SizedBox(height: 6),
+                    Opacity(
+                      opacity: (_subtitleOpacity.value * _exitFade.value)
+                          .clamp(0.0, 1.0),
+                      child: Transform.translate(
+                        offset: Offset(0, _subtitleSlide.value),
+                        child: Text(
+                          'Pencatatan Kepatuhan Helm & Plat Nomor',
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodyMedium
+                              ?.copyWith(
+                                color: Colors.white.withValues(alpha: 0.82),
+                              ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),

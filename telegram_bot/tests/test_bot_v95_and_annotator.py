@@ -128,3 +128,30 @@ def test_draw_detections_on_image_renders_valid_jpeg_with_spion():
     assert len(out) > 1000
     with Image.open(io.BytesIO(out)) as verified:
         assert verified.size == (640, 480)
+
+
+def test_format_detection_multi_motorcycle_does_not_label_boncengan():
+    multi_result = {
+        "helmet_status": "without_helmet",
+        "rider_count": 3,
+        "vehicle_count": 3,
+        "is_pillion": False,
+        "pillion_count": 0,
+        "helmet_count": 0,
+        "without_helmet_count": 1,
+        "mirror_count": 0,
+        "mirror_status": "Tidak Terdeteksi",
+        "violations_count": 1,
+        "riders": [
+            {"helmet_status": "unknown"},
+            {"helmet_status": "without_helmet"},
+            {"helmet_status": "unknown"},
+        ],
+    }
+    html_text = format_detection_summary(multi_result)
+    rich_html = format_detection_rich_html(multi_result)
+    assert "Boncengan #" not in html_text
+    assert "Boncengan #" not in rich_html
+    assert "Pengendara #1" in rich_html
+    assert "Pengendara #2" in rich_html
+    assert "Pengendara #3" in rich_html

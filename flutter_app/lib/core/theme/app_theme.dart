@@ -1,17 +1,17 @@
 import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 /// Palet warna & sistem desain elegan dua arah (Mode Cerah & Mode Malam) CekHelm.
 class AppColors {
   AppColors._();
 
-  // Aksen Utama
-  static const Color navy = Color(0xFF0F295C);
-  static const Color primaryBlue = Color(0xFF2563EB);
-  static const Color primaryBlueDark = Color(0xFF38BDF8);
-  static const Color accentIndigo = Color(0xFF4F46E5);
-  static const Color accentViolet = Color(0xFF8B5CF6);
+  // Aksen Utama (selaras logo Deep Charcoal Slate & Signal Emerald)
+  static const Color navy = Color(0xFF0B0F19);
+  static const Color primaryBlue = Color(0xFF059669);
+  static const Color primaryBlueDark = Color(0xFF34D399);
+  static const Color accentIndigo = Color(0xFF10B981);
+  static const Color accentViolet = Color(0xFF0F766E);
 
   // Status Semantik
   static const Color compliant = Color(0xFF10B981);
@@ -25,18 +25,18 @@ class AppColors {
   static const Color warning = Color(0xFFF59E0B);
 
   // Permukaan Mode Cerah (Porcelain & Elevated White)
-  static const Color lightBackground = Color(0xFFF5F7FC);
+  static const Color lightBackground = Color(0xFFF4F7F6);
   static const Color lightSurface = Color(0xFFFFFFFF);
-  static const Color lightSurfaceSubtle = Color(0xFFF0F4FA);
+  static const Color lightSurfaceSubtle = Color(0xFFECF2F0);
   static const Color lightBorder = Color(0xFFE2E8F0);
   static const Color lightTextPrimary = Color(0xFF0B1324);
   static const Color lightTextSecondary = Color(0xFF52607A);
 
-  // Permukaan Mode Malam (Deep Midnight Indigo — bertingkat & nyaman dipandang)
-  static const Color darkBackground = Color(0xFF070D1A);
-  static const Color darkSurface = Color(0xFF10192D);
-  static const Color darkSurfaceElevated = Color(0xFF172440);
-  static const Color darkBorder = Color(0xFF243456);
+  // Permukaan Mode Malam (Deep Charcoal Slate — bertingkat & nyaman dipandang)
+  static const Color darkBackground = Color(0xFF070B12);
+  static const Color darkSurface = Color(0xFF0E161B);
+  static const Color darkSurfaceElevated = Color(0xFF152229);
+  static const Color darkBorder = Color(0xFF1F3338);
   static const Color darkTextPrimary = Color(0xFFF1F5F9);
   static const Color darkTextSecondary = Color(0xFF94A3B8);
 
@@ -44,13 +44,13 @@ class AppColors {
   static const LinearGradient heroLightGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [Color(0xFF0F295C), Color(0xFF1D4ED8), Color(0xFF2563EB)],
+    colors: [Color(0xFF0B0F19), Color(0xFF064E3B), Color(0xFF047857)],
   );
 
   static const LinearGradient heroDarkGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [Color(0xFF132245), Color(0xFF1E3A8A), Color(0xFF312E81)],
+    colors: [Color(0xFF0B0F19), Color(0xFF064E3B), Color(0xFF0F2F28)],
   );
 }
 
@@ -73,7 +73,7 @@ class AppTheme {
     const colorScheme = ColorScheme.light(
       primary: AppColors.navy,
       onPrimary: Colors.white,
-      primaryContainer: Color(0xFFDBEAFE),
+      primaryContainer: Color(0xFFD1FAE5),
       onPrimaryContainer: AppColors.navy,
       secondary: AppColors.primaryBlue,
       onSecondary: Colors.white,
@@ -188,17 +188,23 @@ class AppTheme {
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
       ),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.iOS: FadeUpwardsPageTransitionsBuilder(),
+        },
+      ),
     );
   }
 
   static ThemeData get darkTheme {
     const colorScheme = ColorScheme.dark(
       primary: AppColors.primaryBlueDark,
-      onPrimary: Color(0xFF070D1A),
-      primaryContainer: Color(0xFF1E3A8A),
-      onPrimaryContainer: Color(0xFFDBEAFE),
-      secondary: Color(0xFF818CF8),
-      onSecondary: Color(0xFF070D1A),
+      onPrimary: Color(0xFF070B12),
+      primaryContainer: Color(0xFF064E3B),
+      onPrimaryContainer: Color(0xFFD1FAE5),
+      secondary: AppColors.accentIndigo,
+      onSecondary: Color(0xFF070B12),
       surface: AppColors.darkSurface,
       onSurface: AppColors.darkTextPrimary,
       error: Color(0xFFFB7185),
@@ -311,6 +317,12 @@ class AppTheme {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
+      ),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.iOS: FadeUpwardsPageTransitionsBuilder(),
+        },
       ),
     );
   }

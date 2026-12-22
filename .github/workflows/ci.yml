@@ -2,9 +2,9 @@ name: CekHelm CI
 
 on:
   push:
-    branches: [master, main, "chore/**"]
+    branches: [main, "chore/**"]
   pull_request:
-    branches: [master, main]
+    branches: [main]
 
 jobs:
   backend:
@@ -30,7 +30,6 @@ jobs:
             "passlib[bcrypt]~=1.9.6" \
             "bcrypt>=4.0.1,<5.0.0" \
             "google-auth~=2.58.0" \
-            "requests>=2.31.0" \
             "opencv-python-headless~=5.1.0.95" \
             "pillow~=12.3.0" \
             "numpy~=2.4.6" \
@@ -45,14 +44,14 @@ jobs:
         env:
           API_KEY: ci-test-api-key-123456
           JWT_SECRET_KEY: ci-test-jwt-secret-key-minimum-32-chars
-        run: python -m pytest tests -v
+        run: pytest tests -v
 
       - name: Jalankan pytest bot Telegram
         working-directory: telegram_bot
         env:
           TELEGRAM_BOT_TOKEN: "dummy-ci-telegram-bot-token-not-real"
           BACKEND_API_KEY: ci-test-api-key-123456
-        run: python -m pytest tests -v
+        run: pytest tests -v
 
   flutter:
     name: Flutter Analyze & Test

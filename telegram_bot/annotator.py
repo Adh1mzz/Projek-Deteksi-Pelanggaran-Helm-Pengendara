@@ -158,7 +158,9 @@ def format_detection_summary(result: Dict[str, Any]) -> str:
         for idx, r in enumerate(riders, 1):
             st = r.get("helmet_status", "unknown")
             st_lbl = "Pakai Helm ✅" if st == "with_helmet" else ("Tanpa Helm 🚨" if st == "without_helmet" else "Tidak Terdeteksi ⚠️")
-            role_lbl = "Pengemudi" if idx == 1 else f"Boncengan #{idx - 1}"
+            role_lbl = (
+                "Pengemudi" if idx == 1 else f"Boncengan #{idx - 1}"
+            ) if (is_pillion and vehicle_count <= 1) else f"Pengendara #{idx}"
             p_info = r.get("plate") or {}
             p_txt = (p_info.get("text") or "").strip()
             p_suffix = f" • Plat: <code>{html.escape(p_txt)}</code>" if p_txt else ""
@@ -246,7 +248,9 @@ def format_detection_rich_html(result: Dict[str, Any]) -> str:
                 if st == "with_helmet"
                 else ("Tanpa Helm 🚨" if st == "without_helmet" else "Tidak Terdeteksi ⚠️")
             )
-            role_lbl = "Pengemudi" if idx == 1 else f"Boncengan #{idx - 1}"
+            role_lbl = (
+                "Pengemudi" if idx == 1 else f"Boncengan #{idx - 1}"
+            ) if (is_pillion and vehicle_count <= 1) else f"Pengendara #{idx}"
             p_info = r.get("plate") or {}
             p_txt = (p_info.get("text") or "").strip()
             p_suffix = f" (Plat: <code>{html.escape(p_txt)}</code>)" if p_txt else ""

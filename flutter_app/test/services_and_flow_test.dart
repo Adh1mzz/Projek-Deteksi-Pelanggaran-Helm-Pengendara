@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:helmet_plate_detector/core/constants/api_config.dart';
 import 'package:helmet_plate_detector/core/theme/app_theme.dart';
@@ -20,7 +20,6 @@ import 'package:helmet_plate_detector/services/auth_service.dart';
 import 'package:helmet_plate_detector/services/detection_service.dart';
 import 'package:helmet_plate_detector/services/profile_service.dart';
 import 'package:helmet_plate_detector/services/storage_service.dart';
-import 'package:helmet_plate_detector/services/update_checker_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
@@ -443,17 +442,9 @@ void main() {
         ),
       );
 
-      await tester.enterText(
-        find.widgetWithText(TextFormField, 'Email atau Username'),
-        'admin',
-      );
       await tester.tap(find.text('Lupa kata sandi?'));
       await tester.pumpAndSettle();
       expect(find.text('Reset Kata Sandi'), findsOneWidget);
-      final sheetEmailField = tester.widget<TextFormField>(
-        find.widgetWithText(TextFormField, 'Email').last,
-      );
-      expect(sheetEmailField.controller?.text, '');
 
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Email').last,
@@ -464,19 +455,6 @@ void main() {
 
       expect(fakeAuth.requestedEmail, 'petugas@cekhelm.id');
       expect(find.text('Masukkan Kode & Sandi Baru'), findsOneWidget);
-
-      await tester.enterText(
-        find.widgetWithText(TextFormField, 'Kode Reset'),
-        'KODELAMA',
-      );
-      await tester.tap(find.text('Kirim ulang kode reset'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Sudah punya kode reset?'));
-      await tester.pumpAndSettle();
-      final resetCodeField = tester.widget<TextFormField>(
-        find.widgetWithText(TextFormField, 'Kode Reset'),
-      );
-      expect(resetCodeField.controller?.text, '');
 
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Kode Reset'),
@@ -491,84 +469,6 @@ void main() {
 
       expect(fakeAuth.submittedCode, 'A7K9M2');
       expect(fakeAuth.submittedNewPassword, 'sandibaru123');
-    });
-
-    testWidgets('Reset kata sandi sukses otomatis login dan masuk ke dashboard Beranda',
-        (WidgetTester tester) async {
-      final client = MockClient((req) async {
-        if (req.url.path == '/api/v1/auth/forgot-password') {
-          return http.Response(
-            jsonEncode({'status': 'ok', 'message': 'Kode reset telah dikirim.'}),
-            200,
-          );
-        }
-        if (req.url.path == '/api/v1/auth/reset-password') {
-          return http.Response(
-            jsonEncode({'status': 'ok', 'message': 'Kata sandi berhasil diperbarui.'}),
-            200,
-          );
-        }
-        if (req.url.path == '/api/v1/auth/login') {
-          final body = jsonDecode(req.body) as Map<String, dynamic>;
-          expect(body['email'], 'petugas@cekhelm.id');
-          expect(body['password'], 'sandibaru123');
-          return http.Response(
-            jsonEncode({
-              'access_token': 'acc-after-reset',
-              'refresh_token': 'ref-after-reset',
-              'user': _sampleUserJson(),
-            }),
-            200,
-          );
-        }
-        return http.Response('Not found', 404);
-      });
-
-      final auth = AuthProvider(
-        storageService: _InMemoryStorageService(),
-        authService: AuthService(client: client),
-        profileService: ProfileService(client: client),
-      );
-      final spyDetection = _SpyDetectionProvider(const []);
-
-      await tester.pumpWidget(
-        MultiProvider(
-          providers: [
-            ChangeNotifierProvider<AuthProvider>.value(value: auth),
-            ChangeNotifierProvider<DetectionProvider>.value(value: spyDetection),
-            ChangeNotifierProvider<ThemeProvider>(create: (_) => ThemeProvider()),
-          ],
-          child: MaterialApp(
-            theme: AppTheme.lightTheme,
-            home: const LoginScreen(),
-          ),
-        ),
-      );
-
-      await tester.tap(find.text('Lupa kata sandi?'));
-      await tester.pumpAndSettle();
-
-      await tester.enterText(
-        find.widgetWithText(TextFormField, 'Email').last,
-        'petugas@cekhelm.id',
-      );
-      await tester.tap(find.text('Kirim Kode Reset'));
-      await tester.pumpAndSettle();
-
-      await tester.enterText(
-        find.widgetWithText(TextFormField, 'Kode Reset'),
-        'Z9Y8X7',
-      );
-      await tester.enterText(
-        find.widgetWithText(TextFormField, 'Kata Sandi Baru'),
-        'sandibaru123',
-      );
-      await tester.tap(find.text('Simpan Sandi Baru'));
-      await tester.pumpAndSettle();
-
-      expect(auth.isAuthenticated, isTrue);
-      expect(find.text('Ringkasan Hari Ini'), findsOneWidget);
-      expect(find.text('Beranda'), findsWidgets);
     });
   });
 
@@ -761,110 +661,101 @@ void main() {
       expect(auth.user?.role, 'Administrator');
     });
 
-    test('UpdateCheckerService membandingkan versi dan memilih asset APK GitHub Release', () {
-      expect(UpdateCheckerService.isNewerVersion('1.0.1', 'v1.0.2'), isTrue);
-      expect(UpdateCheckerService.isNewerVersion('1.0.2', 'v1.0.10'), isTrue);
-      expect(UpdateCheckerService.isNewerVersion('1.0.1', 'v1.0.1'), isFalse);
-      expect(UpdateCheckerService.isNewerVersion('1.0.2', 'v1.0.1'), isFalse);
+    test('UserModel mengenali multi-provider google,local dan has_password', () {
+      final hybrid = UserModel.fromJson({
+        ..._sampleUserJson(),
+        'auth_provider': 'google,local',
+        'has_password': true,
+      });
+      expect(hybrid.isGoogleLinked, isTrue);
+      expect(hybrid.hasPassword, isTrue);
 
-      final parsed = UpdateCheckerService.parseLatestRelease(
-        {
-          'tag_name': 'v1.0.2',
-          'draft': false,
-          'prerelease': false,
-          'html_url':
-              'https://github.com/Adh1mzz/Projek-Deteksi-Pelanggaran-Helm-Pengendara/releases/tag/v1.0.2',
-          'body': 'Perbaikan reset kata sandi dan auto-update.',
-          'assets': [
-            {
-              'name': 'CekHelm-v1.0.2.apk.sha256',
-              'browser_download_url':
-                  'https://github.com/Adh1mzz/Projek-Deteksi-Pelanggaran-Helm-Pengendara/releases/download/v1.0.2/CekHelm-v1.0.2.apk.sha256',
-            },
-            {
-              'name': 'CekHelm-v1.0.2.apk',
-              'browser_download_url':
-                  'https://github.com/Adh1mzz/Projek-Deteksi-Pelanggaran-Helm-Pengendara/releases/download/v1.0.2/CekHelm-v1.0.2.apk',
-            },
-          ],
-        },
-        installedVersion: '1.0.1',
-      );
-
-      expect(parsed, isNotNull);
-      expect(parsed!.latestVersion, '1.0.2');
-      expect(
-        parsed.downloadUrl,
-        'https://github.com/Adh1mzz/Projek-Deteksi-Pelanggaran-Helm-Pengendara/releases/download/v1.0.2/CekHelm-v1.0.2.apk',
-      );
-      expect(
-        UpdateCheckerService.parseLatestRelease(
-          {'tag_name': 'v1.0.2', 'draft': true},
-          installedVersion: '1.0.1',
-        ),
-        isNull,
-      );
+      final googleOnly = UserModel.fromJson({
+        ..._sampleUserJson(),
+        'auth_provider': 'google',
+        'has_password': false,
+      });
+      expect(googleOnly.isGoogleLinked, isTrue);
+      expect(googleOnly.hasPassword, isFalse);
     });
 
-    testWidgets('UpdateCheckerService menampilkan dialog Update Tersedia dan membuka URL APK',
+    testWidgets('ProfileScreen menampilkan menu Atur Kata Sandi Manual untuk akun Google tanpa sandi',
         (WidgetTester tester) async {
-      UpdateCheckerService.resetSessionCheck();
-      String? launchedUrl;
-      final mockClient = MockClient((req) async {
-        expect(req.url.toString(), UpdateCheckerService.latestReleaseApiUrl);
-        return http.Response(
-          jsonEncode({
-            'tag_name': 'v1.0.2',
-            'draft': false,
-            'prerelease': false,
-            'body': 'Rilis pembaruan v1.0.2.',
-            'assets': [
-              {
-                'name': 'CekHelm-v1.0.2.apk',
-                'browser_download_url':
-                    'https://github.com/Adh1mzz/Projek-Deteksi-Pelanggaran-Helm-Pengendara/releases/download/v1.0.2/CekHelm-v1.0.2.apk',
-              },
-            ],
-          }),
-          200,
-        );
+      final googleUser = UserModel.fromJson({
+        ..._sampleUserJson(),
+        'auth_provider': 'google',
+        'has_password': false,
+      });
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AuthProvider>(
+              create: (_) => _FakeHistoryAuthProvider(user: googleUser),
+            ),
+            ChangeNotifierProvider<ThemeProvider>(
+              create: (_) => ThemeProvider(),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const ProfileScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Atur Kata Sandi Manual'), findsOneWidget);
+      expect(find.text('Google Terhubung ✅'), findsOneWidget);
+    });
+
+    testWidgets('LoginScreen menawarkan tombol Atur Sandi bila akun Google belum punya kata sandi',
+        (WidgetTester tester) async {
+      final client = MockClient((req) async {
+        if (req.url.path == '/api/v1/auth/login') {
+          return http.Response(
+            jsonEncode({
+              'detail':
+                  'Akun ini terhubung dengan Google/Apple dan belum memiliki kata sandi manual.',
+            }),
+            400,
+          );
+        }
+        return http.Response('Not found', 404);
       });
 
+      final auth = AuthProvider(
+        storageService: _InMemoryStorageService(),
+        authService: AuthService(client: client),
+        profileService: ProfileService(client: client),
+      );
+
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: Builder(
-            builder: (ctx) => Scaffold(
-              body: FilledButton(
-                onPressed: () => UpdateCheckerService.checkAndPrompt(
-                  ctx,
-                  client: mockClient,
-                  installedVersionLoader: () async => '1.0.1',
-                  urlLauncher: (url) async {
-                    launchedUrl = url;
-                    return true;
-                  },
-                ),
-                child: const Text('Cek Update'),
-              ),
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AuthProvider>.value(value: auth),
+            ChangeNotifierProvider<ThemeProvider>(
+              create: (_) => ThemeProvider(),
             ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const LoginScreen(),
           ),
         ),
       );
 
-      await tester.tap(find.text('Cek Update'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Update Tersedia'), findsOneWidget);
-      expect(find.textContaining('v1.0.2'), findsWidgets);
-
-      await tester.tap(find.text('Unduh APK'));
-      await tester.pumpAndSettle();
-
-      expect(
-        launchedUrl,
-        'https://github.com/Adh1mzz/Projek-Deteksi-Pelanggaran-Helm-Pengendara/releases/download/v1.0.2/CekHelm-v1.0.2.apk',
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Email atau Username'),
+        'gaeshelo160@gmail.com',
       );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Kata Sandi'),
+        'begaganlimo',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Masuk'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Atur Sandi'), findsOneWidget);
     });
   });
 }

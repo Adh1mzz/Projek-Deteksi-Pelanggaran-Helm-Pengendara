@@ -47,15 +47,15 @@ def test_health_endpoint() -> None:
 
 
 def test_security_settings_reject_placeholders_and_short_jwt() -> None:
-    bad_api = Settings.model_construct(api_key="rahasia-deteksi-helm-2026", jwt_secret_key="a" * 40)
+    bad_api = Settings(api_key="rahasia-deteksi-helm-2026", jwt_secret_key="a" * 40, _env_file=None)
     with pytest.raises(RuntimeError, match="API_KEY"):
         validate_security_settings(bad_api)
 
-    short_jwt = Settings.model_construct(api_key="kunci-aman-unik-12345", jwt_secret_key="terlalu-pendek")
+    short_jwt = Settings(api_key="kunci-aman-unik-12345", jwt_secret_key="terlalu-pendek", _env_file=None)
     with pytest.raises(RuntimeError, match="JWT_SECRET_KEY"):
         validate_security_settings(short_jwt)
 
-    ok_cfg = Settings.model_construct(api_key="kunci-aman-unik-12345", jwt_secret_key="x" * 36)
+    ok_cfg = Settings(api_key="kunci-aman-unik-12345", jwt_secret_key="x" * 36, _env_file=None)
     validate_security_settings(ok_cfg)
 
 
@@ -351,9 +351,6 @@ def test_forgot_and_reset_password_flow(isolated_storage: Path, monkeypatch: pyt
         json={"name": "User Reset", "email": "reset@cekhelm.id", "password": "SandiLama123"},
     )
 
-    monkeypatch.setattr(settings, "smtp_host", "smtp.example.com")
-    monkeypatch.setattr(settings, "smtp_user", "")
-    monkeypatch.setattr(settings, "smtp_password", "")
     captured = {}
 
     def fake_send(recipient: str, code: str) -> bool:
@@ -389,159 +386,6 @@ def test_forgot_and_reset_password_flow(isolated_storage: Path, monkeypatch: pyt
         "/api/v1/auth/login",
         json={"email": "reset@cekhelm.id", "password": "SandiBaru123"},
     ).status_code == 200
-
-
-def test_forgot_password_fails_clearly_when_smtp_missing_or_delivery_fails(
-    isolated_storage: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from app.auth_utils import hash_reset_code
-    from app.database import get_latest_active_password_reset
-
-    client.post(
-        "/api/v1/auth/register",
-        json={"name": "User SMTP", "email": "smtp@cekhelm.id", "password": "SandiLama123"},
-    )
-
-    # 1. SMTP_HOST kosong -> 503
-    monkeypatch.setattr(settings, "smtp_host", "")
-    monkeypatch.setattr(settings, "smtp_user", "")
-    monkeypatch.setattr(settings, "smtp_password", "")
-    missing = client.post("/api/v1/auth/forgot-password", json={"email": "smtp@cekhelm.id"})
-    assert missing.status_code == 503
-
-    # 2. SMTP_USER terisi tetapi SMTP_PASSWORD kosong -> 503
-    monkeypatch.setattr(settings, "smtp_host", "smtp.example.com")
-    monkeypatch.setattr(settings, "smtp_user", "mailer@cekhelm.id")
-    monkeypatch.setattr(settings, "smtp_password", "   ")
-    missing_pw = client.post("/api/v1/auth/forgot-password", json={"email": "smtp@cekhelm.id"})
-    assert missing_pw.status_code == 503
-
-    # 3. Jika pengiriman gagal tanpa kode sebelumnya, server mengembalikan 503 dan tidak ada baris reset aktif
-    monkeypatch.setattr(settings, "smtp_password", "app-password-valid")
-    assert client.get("/api/v1/auth/config").json()["smtp_configured"] is True
-    monkeypatch.setattr("app.routers.auth.send_reset_code_email", lambda recipient, code: False)
-    failed = client.post("/api/v1/auth/forgot-password", json={"email": "smtp@cekhelm.id"})
-    assert failed.status_code == 503
-    assert get_latest_active_password_reset("smtp@cekhelm.id") is None
-
-    # 4. Kode lama yang sudah berhasil terkirim TIDAK hangus jika pengiriman berikutnya gagal (503)
-    sent_codes: list[str] = []
-
-    def send_once_then_fail(recipient: str, code: str) -> bool:
-        if not sent_codes:
-            sent_codes.append(code)
-            return True
-        return False
-
-    monkeypatch.setattr("app.routers.auth.send_reset_code_email", send_once_then_fail)
-    ok_first = client.post("/api/v1/auth/forgot-password", json={"email": "smtp@cekhelm.id"})
-    assert ok_first.status_code == 200
-    assert len(sent_codes) == 1
-    active_before = get_latest_active_password_reset("smtp@cekhelm.id")
-    assert active_before is not None
-    assert active_before["code_hash"] == hash_reset_code(sent_codes[0])
-
-    fail_second = client.post("/api/v1/auth/forgot-password", json={"email": "smtp@cekhelm.id"})
-    assert fail_second.status_code == 503
-    active_after = get_latest_active_password_reset("smtp@cekhelm.id")
-    assert active_after is not None
-    assert active_after["id"] == active_before["id"]
-    assert active_after["code_hash"] == hash_reset_code(sent_codes[0])
-
-    # 5. Akun yang awalnya masuk lewat Google dapat mengatur kata sandi lewat reset email lalu login biasa
-    rate_limiter.reset()
-    with patch(
-        "app.routers.auth.verify_google_id_token",
-        return_value={
-            "sub": "google-only-sub-1",
-            "email": "googleonly@cekhelm.id",
-            "name": "User Google",
-        },
-    ):
-        g_resp = client.post("/api/v1/auth/google", json={"id_token": "dummy-valid-token-string"})
-    assert g_resp.status_code == 200
-
-    google_codes: list[str] = []
-
-    def capture_google_reset(recipient: str, code: str) -> bool:
-        google_codes.append(code)
-        return True
-
-    monkeypatch.setattr("app.routers.auth.send_reset_code_email", capture_google_reset)
-    oauth_fp = client.post("/api/v1/auth/forgot-password", json={"email": "googleonly@cekhelm.id"})
-    assert oauth_fp.status_code == 200
-    assert len(google_codes) == 1
-    oauth_rp = client.post(
-        "/api/v1/auth/reset-password",
-        json={"email": "googleonly@cekhelm.id", "code": google_codes[0], "new_password": "SandiGoogleBaru123"},
-    )
-    assert oauth_rp.status_code == 200
-    oauth_login = client.post(
-        "/api/v1/auth/login",
-        json={"email": "googleonly@cekhelm.id", "password": "SandiGoogleBaru123"},
-    )
-    assert oauth_login.status_code == 200
-
-    # 6. Rate limit reset-password dipisah per IP:email (10x user lain di IP sama tidak mengunci smtp@cekhelm.id)
-    for _ in range(10):
-        client.post(
-            "/api/v1/auth/reset-password",
-            json={"email": "other@cekhelm.id", "code": "ABCDEF", "new_password": "SandiBaru123"},
-        )
-    other_limited = client.post(
-        "/api/v1/auth/reset-password",
-        json={"email": "other@cekhelm.id", "code": "ABCDEF", "new_password": "SandiBaru123"},
-    )
-    assert other_limited.status_code == 429
-
-    still_allowed = client.post(
-        "/api/v1/auth/reset-password",
-        json={"email": "smtp@cekhelm.id", "code": sent_codes[0], "new_password": "SandiBaru123"},
-    )
-    assert still_allowed.status_code == 200
-
-
-def test_send_reset_code_email_supports_ssl_465_and_starttls_587(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from unittest.mock import MagicMock
-
-    from app.auth_utils import send_reset_code_email
-
-    monkeypatch.setattr(settings, "smtp_host", "smtp.example.com")
-    monkeypatch.setattr(settings, "smtp_user", "user@example.com")
-    monkeypatch.setattr(settings, "smtp_password", "app-password")
-    monkeypatch.setattr(settings, "smtp_use_ssl", False)
-    monkeypatch.setattr(settings, "smtp_use_tls", True)
-
-    ssl_server = MagicMock()
-    ssl_server.__enter__.return_value = ssl_server
-    plain_server = MagicMock()
-    plain_server.__enter__.return_value = plain_server
-
-    with patch("app.auth_utils.smtplib.SMTP_SSL", return_value=ssl_server) as ssl_cls, patch(
-        "app.auth_utils.smtplib.SMTP", return_value=plain_server
-    ) as smtp_cls:
-        monkeypatch.setattr(settings, "smtp_port", 465)
-        assert send_reset_code_email("a@b.id", "ABC234") is True
-        ssl_cls.assert_called_once()
-        smtp_cls.assert_not_called()
-        ssl_server.starttls.assert_not_called()
-        ssl_server.login.assert_called_once_with("user@example.com", "app-password")
-
-        monkeypatch.setattr(settings, "smtp_port", 587)
-        monkeypatch.setattr(settings, "smtp_host", "smtp.gmail.com")
-        monkeypatch.setattr(settings, "smtp_password", "abcd efgh ijkl mnop")
-        assert send_reset_code_email("a@b.id", "ABC234") is True
-        smtp_cls.assert_called_once()
-        plain_server.starttls.assert_called_once()
-        plain_server.login.assert_called_once_with("user@example.com", "abcdefghijklmnop")
-        plain_server.send_message.assert_called_once()
-
-        # Kredensial SMTP tidak boleh dikirim lewat koneksi tanpa enkripsi
-        monkeypatch.setattr(settings, "smtp_use_tls", False)
-        assert send_reset_code_email("a@b.id", "ABC234") is False
 
 
 def test_apple_and_google_hardening_and_rate_limit(

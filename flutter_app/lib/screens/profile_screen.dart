@@ -1,7 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import '../core/theme/app_theme.dart';
@@ -22,22 +21,10 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> with WidgetsBindingObserver {
-  String _appVersion = '1.0.3';
-
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _loadAppVersion();
-  }
-
-  Future<void> _loadAppVersion() async {
-    try {
-      final info = await PackageInfo.fromPlatform();
-      if (mounted && info.version.trim().isNotEmpty) {
-        setState(() => _appVersion = info.version.trim());
-      }
-    } catch (_) {}
   }
 
   @override
@@ -227,12 +214,13 @@ class _ProfileScreenState extends State<ProfileScreen> with WidgetsBindingObserv
               },
               child: const Text('Salin Kode'),
             ),
-            FilledButton(
+            FilledButton.icon(
               onPressed: () async {
                 Navigator.of(ctx).pop();
                 await auth.refreshProfile();
               },
-              child: const Text('Cek Status ✅'),
+              icon: const Icon(LucideIcons.badgeCheck, size: 17),
+              label: const Text('Cek Status'),
             ),
           ],
         ),
@@ -250,23 +238,172 @@ class _ProfileScreenState extends State<ProfileScreen> with WidgetsBindingObserv
     }
   }
 
+  void _showSetPasswordDialog(BuildContext context) {
+    final auth = context.read<AuthProvider>();
+    final hasPassword = auth.user?.hasPassword == true;
+    final currentCtrl = TextEditingController();
+    final newCtrl = TextEditingController();
+    final confirmCtrl = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    bool submitting = false;
+    bool obscureNew = true;
+    String? dialogError;
+
+    showDialog<void>(
+      context: context,
+      builder: (dialogCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            return AlertDialog(
+              title: Text(hasPassword ? 'Ubah Kata Sandi' : 'Atur Kata Sandi Manual'),
+              content: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      hasPassword
+                          ? 'Masukkan kata sandi saat ini dan kata sandi baru (minimal 8 karakter).'
+                          : 'Buat kata sandi manual agar akun Google Anda juga bisa masuk menggunakan email dan kata sandi.',
+                      style: Theme.of(ctx).textTheme.bodySmall,
+                    ),
+                    if (dialogError != null) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        dialogError!,
+                        style: const TextStyle(
+                          color: AppColors.violation,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                    if (hasPassword) ...[
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: currentCtrl,
+                        obscureText: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Kata Sandi Saat Ini',
+                          prefixIcon: Icon(LucideIcons.lockKeyhole),
+                        ),
+                        validator: (v) =>
+                            (v ?? '').isEmpty ? 'Wajib diisi' : null,
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: newCtrl,
+                      obscureText: obscureNew,
+                      decoration: InputDecoration(
+                        labelText: 'Kata Sandi Baru',
+                        hintText: 'Minimal 8 karakter',
+                        prefixIcon: const Icon(LucideIcons.lock),
+                        suffixIcon: IconButton(
+                          onPressed: () =>
+                              setDialogState(() => obscureNew = !obscureNew),
+                          icon: Icon(
+                            obscureNew ? LucideIcons.eye : LucideIcons.eyeOff,
+                          ),
+                        ),
+                      ),
+                      validator: (v) => (v ?? '').length < 8
+                          ? 'Minimal 8 karakter'
+                          : null,
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: confirmCtrl,
+                      obscureText: obscureNew,
+                      decoration: const InputDecoration(
+                        labelText: 'Konfirmasi Kata Sandi',
+                        prefixIcon: Icon(LucideIcons.checkCheck),
+                      ),
+                      validator: (v) => v != newCtrl.text
+                          ? 'Konfirmasi kata sandi tidak cocok'
+                          : null,
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: submitting ? null : () => Navigator.of(ctx).pop(),
+                  child: const Text('Batal'),
+                ),
+                FilledButton(
+                  onPressed: submitting
+                      ? null
+                      : () async {
+                          if (!(formKey.currentState?.validate() ?? false)) return;
+                          setDialogState(() {
+                            submitting = true;
+                            dialogError = null;
+                          });
+                          final ok = await auth.setPassword(
+                            newPassword: newCtrl.text,
+                            currentPassword: hasPassword ? currentCtrl.text : null,
+                          );
+                          if (!ctx.mounted) return;
+                          if (ok) {
+                            Navigator.of(ctx).pop();
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    hasPassword
+                                        ? 'Kata sandi berhasil diperbarui.'
+                                        : 'Kata sandi manual berhasil diaktifkan. Anda sekarang bisa masuk dengan email & kata sandi.',
+                                  ),
+                                  backgroundColor: AppColors.compliant,
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                            }
+                          } else {
+                            setDialogState(() {
+                              submitting = false;
+                              dialogError = auth.errorMessage ?? 'Gagal menyimpan kata sandi.';
+                            });
+                          }
+                        },
+                  child: submitting
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Simpan'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
   void _showAboutDialog(BuildContext context) {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Tentang Aplikasi'),
-        content: Column(
+        content: const Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'CekHelm — Analisis Kepatuhan Helm, Plat Nomor & Spion',
               style: TextStyle(fontWeight: FontWeight.w700),
             ),
-            const SizedBox(height: 8),
-            Text('Versi $_appVersion'),
-            const SizedBox(height: 10),
-            const Text(
+            SizedBox(height: 8),
+            Text('Versi 1.0.0'),
+            SizedBox(height: 10),
+            Text(
               'Aplikasi lapangan terintegrasi dengan Bot Telegram CekHelm untuk mendokumentasikan pemeriksaan pengendara secara cepat, akurat, dan rapi.',
             ),
           ],
@@ -301,7 +438,18 @@ class _ProfileScreenState extends State<ProfileScreen> with WidgetsBindingObserv
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 104),
             children: [
               // Kartu Header Profil Elegan
-              Container(
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: 1),
+                duration: const Duration(milliseconds: 420),
+                curve: Curves.easeOutCubic,
+                builder: (context, value, child) => Opacity(
+                  opacity: value,
+                  child: Transform.translate(
+                    offset: Offset(0, 12 * (1 - value)),
+                    child: child,
+                  ),
+                ),
+                child: Container(
                 decoration: BoxDecoration(
                   gradient: isDark
                       ? AppColors.heroDarkGradient
@@ -358,12 +506,16 @@ class _ProfileScreenState extends State<ProfileScreen> with WidgetsBindingObserv
                       children: [
                         if ((user?.role ?? '').toLowerCase() == 'administrator')
                           _HeroBadgeChip(
-                            label: 'Administrator ✅',
+                            label: 'Administrator',
+                            icon: LucideIcons.badgeCheck,
+                            iconColor: const Color(0xFF6EE7B7),
                             bgColor: AppColors.primaryBlue.withValues(alpha: 0.35),
                           ),
                         if (user?.isGoogleLinked == true)
                           _HeroBadgeChip(
-                            label: 'Google Terhubung ✅',
+                            label: user?.hasPassword == true
+                                ? 'Google + Sandi ✅'
+                                : 'Google Terhubung ✅',
                             bgColor: Colors.white.withValues(alpha: 0.16),
                           ),
                         _HeroBadgeChip(
@@ -380,6 +532,7 @@ class _ProfileScreenState extends State<ProfileScreen> with WidgetsBindingObserv
                     ),
                   ],
                 ),
+              ),
               ),
               const SizedBox(height: 18),
 
@@ -421,6 +574,29 @@ class _ProfileScreenState extends State<ProfileScreen> with WidgetsBindingObserv
                           ),
                         );
                       },
+                    ),
+                    const Divider(indent: 16, endIndent: 16),
+                    ListTile(
+                      minVerticalPadding: 14,
+                      leading: Icon(
+                        LucideIcons.keyRound,
+                        color: user?.hasPassword == true
+                            ? AppColors.compliant
+                            : AppColors.warning,
+                      ),
+                      title: Text(
+                        user?.hasPassword == true
+                            ? 'Ubah Kata Sandi'
+                            : 'Atur Kata Sandi Manual',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: Text(
+                        user?.hasPassword == true
+                            ? 'Akun dapat masuk dengan kata sandi manual'
+                            : 'Aktifkan login manual untuk akun Google Anda',
+                      ),
+                      trailing: const Icon(LucideIcons.chevronRight),
+                      onTap: () => _showSetPasswordDialog(context),
                     ),
                     const Divider(indent: 16, endIndent: 16),
                     ListTile(
@@ -507,7 +683,7 @@ class _ProfileScreenState extends State<ProfileScreen> with WidgetsBindingObserv
                         'Bantuan & Tentang Aplikasi',
                         style: TextStyle(fontWeight: FontWeight.w600),
                       ),
-                      subtitle: Text('Versi $_appVersion'),
+                      subtitle: const Text('Versi 1.0.0'),
                       trailing: const Icon(LucideIcons.chevronRight),
                       onTap: () => _showAboutDialog(context),
                     ),
@@ -545,8 +721,15 @@ class _ProfileScreenState extends State<ProfileScreen> with WidgetsBindingObserv
 class _HeroBadgeChip extends StatelessWidget {
   final String label;
   final Color bgColor;
+  final IconData? icon;
+  final Color? iconColor;
 
-  const _HeroBadgeChip({required this.label, required this.bgColor});
+  const _HeroBadgeChip({
+    required this.label,
+    required this.bgColor,
+    this.icon,
+    this.iconColor,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -557,13 +740,22 @@ class _HeroBadgeChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(99),
         border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
       ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 11.5,
-          fontWeight: FontWeight.w700,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          if (icon != null) ...[
+            const SizedBox(width: 5),
+            Icon(icon, size: 14, color: iconColor ?? Colors.white),
+          ],
+        ],
       ),
     );
   }
