@@ -317,10 +317,19 @@ def _mobile_callback_url(request: Request) -> str:
 @router.post("/google", response_model=TokenResponse)
 def login_with_google(payload: GoogleAuthRequest) -> TokenResponse:
     """Masuk atau daftar otomatis menggunakan Google ID Token maupun Access Token Web."""
-    if (payload.id_token or "").strip():
-        id_info = verify_google_id_token(payload.id_token.strip())
+    id_tok = (payload.id_token or "").strip()
+    acc_tok = (payload.access_token or "").strip()
+    if id_tok:
+        try:
+            id_info = verify_google_id_token(id_tok)
+        except HTTPException as exc:
+            if exc.status_code == status.HTTP_401_UNAUTHORIZED and acc_tok:
+                logger.info("Google id_token gagal 401; mencoba fallback access_token.")
+                id_info = verify_google_access_token(acc_tok)
+            else:
+                raise
     else:
-        id_info = verify_google_access_token((payload.access_token or "").strip())
+        id_info = verify_google_access_token(acc_tok)
     user = _upsert_google_user(id_info)
     return _issue_tokens(user)
 

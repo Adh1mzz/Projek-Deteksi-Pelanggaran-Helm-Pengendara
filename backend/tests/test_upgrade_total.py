@@ -199,6 +199,20 @@ def test_google_access_token_and_mobile_start(tmp_path, monkeypatch):
     assert resp.json()["user"]["email"] == "webuser@cekhelm.id"
     assert resp.json()["user"]["auth_provider"] == "google"
 
+    # Fallback: jika id_token gagal 401 tetapi access_token valid, tetap berhasil masuk
+    from fastapi import HTTPException
+
+    def _fail_id_token(_tok):
+        raise HTTPException(status_code=401, detail="id_token expired")
+
+    monkeypatch.setattr(auth_router, "verify_google_id_token", _fail_id_token)
+    fb = client.post(
+        "/api/v1/auth/google",
+        json={"id_token": "expired-id-token", "access_token": "ya29.valid-fallback"},
+    )
+    assert fb.status_code == 200, fb.text
+    assert fb.json()["user"]["email"] == "webuser@cekhelm.id"
+
     cfg = client.get("/api/v1/auth/config")
     assert cfg.json()["google_browser_oauth_enabled"] is True
 

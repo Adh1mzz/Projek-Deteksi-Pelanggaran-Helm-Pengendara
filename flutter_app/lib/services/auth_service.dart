@@ -281,8 +281,7 @@ class AuthService {
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode({
               if (idToken.isNotEmpty) 'id_token': idToken,
-              if (idToken.isEmpty && googleAccessToken.isNotEmpty)
-                'access_token': googleAccessToken,
+              if (googleAccessToken.isNotEmpty) 'access_token': googleAccessToken,
             }),
           )
           .timeout(ApiConfig.requestTimeout);

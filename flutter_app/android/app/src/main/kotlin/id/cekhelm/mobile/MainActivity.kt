@@ -1,6 +1,8 @@
 package id.cekhelm.mobile
 
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -16,9 +18,28 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "getSigningSha1" -> result.success(readSigningSha1())
+                    "openExternalUrl" -> {
+                        val rawUrl = call.argument<String>("url")?.trim().orEmpty()
+                        result.success(openExternalUrl(rawUrl))
+                    }
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun openExternalUrl(rawUrl: String): Boolean {
+        if (!rawUrl.startsWith("https://") && !rawUrl.startsWith("http://")) {
+            return false
+        }
+        return try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(rawUrl)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     @Suppress("DEPRECATION")
