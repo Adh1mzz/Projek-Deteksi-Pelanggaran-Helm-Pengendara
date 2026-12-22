@@ -408,29 +408,36 @@ class HelmetPlateDetector:
             raise ValueError("Gagal mendekode byte gambar menjadi array OpenCV.")
 
         imgsz = max(settings.inference_imgsz, self.inference_imgsz, 640)
-        results = self._model.predict(
+        predictions = self._model.predict(
             source=img_bgr,
             conf=settings.confidence_threshold,
             imgsz=imgsz,
             verbose=False,
-        )[0]
+        )
+        if not predictions:
+            self.last_ocr_meta = {}
+            return [], [], "unknown"
 
-        names = results.names
+        results = predictions[0]
+        names = results.names if isinstance(results.names, dict) else {}
         raw_detections: List[DetectionItem] = []
 
-        for box in results.boxes:
-            cls_id = int(box.cls[0])
-            label = str(names.get(cls_id, cls_id))
-            conf = round(float(box.conf[0]), 4)
-            x1, y1, x2, y2 = [round(float(v), 2) for v in box.xyxy[0].tolist()]
-            raw_detections.append(
-                DetectionItem(
-                    label=label,
-                    confidence=conf,
-                    bbox=BoundingBox(x1=x1, y1=y1, x2=x2, y2=y2),
-                    plate_text=None,
+        if results.boxes is not None:
+            for box in results.boxes:
+                if len(box.cls) == 0 or len(box.conf) == 0 or len(box.xyxy) == 0:
+                    continue
+                cls_id = int(box.cls[0])
+                label = str(names.get(cls_id, cls_id))
+                conf = round(float(box.conf[0]), 4)
+                x1, y1, x2, y2 = [round(float(v), 2) for v in box.xyxy[0].tolist()]
+                raw_detections.append(
+                    DetectionItem(
+                        label=label,
+                        confidence=conf,
+                        bbox=BoundingBox(x1=x1, y1=y1, x2=x2, y2=y2),
+                        plate_text=None,
+                    )
                 )
-            )
 
         # 1. Verifikasi crop helm open-face hanya bila diaktifkan secara eksplisit (default nonaktif sejak Fase 10)
         refined_raw: List[DetectionItem] = []

@@ -1,0 +1,16 @@
+# Konfigurasi dataset 6 kelas untuk retraining Fase 10.B (tidak menimpa data.yaml 4-kelas lama)
+# Petakan dataset Roboflow/Indonesia (termasuk contoh negatif pejalan kaki, mobil, topi, jilbab)
+# ke struktur processed_v2/train|valid|test sebelum menjalankan pelatihan imgsz=640.
+path: processed_v2
+train: train/images
+val: valid/images
+test: test/images
+
+nc: 6
+names:
+  0: rider
+  1: with_helmet
+  2: without_helmet
+  3: number_plate
+  4: motorcycle
+  5: spion

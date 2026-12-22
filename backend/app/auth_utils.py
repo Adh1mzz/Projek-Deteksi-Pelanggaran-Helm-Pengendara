@@ -310,7 +310,7 @@ def send_reset_code_email(
         return False, msg
 
     msg = EmailMessage()
-    msg["Subject"] = f"Kode Reset Kata Sandi CekHelm: {code}"
+    msg["Subject"] = "Kode verifikasi reset kata sandi akun CekHelm"
     msg["From"] = f"CekHelm <{sender}>" if "<" not in sender else sender
     msg["To"] = recipient_email
     msg["Reply-To"] = sender
@@ -320,25 +320,32 @@ def send_reset_code_email(
 
     plain_body = (
         "Halo,\n\n"
-        f"Kode pengaturan ulang kata sandi akun CekHelm Anda adalah: {code}\n"
-        f"Kode ini berlaku selama {expire_minutes} menit dan hanya dapat digunakan satu kali.\n\n"
-        "Masukkan kode tersebut di aplikasi CekHelm untuk menetapkan kata sandi baru Anda.\n"
+        "Kami menerima permintaan untuk mengatur ulang kata sandi akun CekHelm Anda.\n"
+        f"Kode verifikasi Anda: {code}\n"
+        f"Masa berlaku: {expire_minutes} menit (hanya dapat digunakan satu kali).\n\n"
+        "Masukkan kode tersebut di aplikasi CekHelm untuk menyimpan kata sandi baru Anda.\n"
         "Jika Anda tidak meminta pengaturan ulang kata sandi, abaikan email ini."
     )
     html_body = (
-        "<html><body style='font-family:Segoe UI,Arial,sans-serif;background:#F5F7FC;padding:24px;color:#0F172A;'>"
-        "<div style='max-width:480px;margin:0 auto;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:16px;padding:28px;'>"
-        "<h2 style='margin:0 0 8px;color:#0F295C;'>Reset Kata Sandi CekHelm</h2>"
-        "<p style='margin:0 0 18px;color:#475569;font-size:14px;'>"
-        "Gunakan kode verifikasi 6 karakter berikut untuk mengatur ulang atau mengaktifkan kata sandi manual akun Anda:"
-        "</p>"
-        "<div style='background:#EFF6FF;border:1px solid #BFDBFE;border-radius:12px;padding:16px;text-align:center;"
-        "font-size:28px;font-weight:800;letter-spacing:8px;color:#1D4ED8;font-family:monospace;'>"
+        "<!doctype html>"
+        "<html lang='id'><body style='margin:0;padding:24px;background:#F8FAFC;"
+        "font-family:Segoe UI,Arial,sans-serif;color:#0F172A;'>"
+        "<div style='max-width:480px;margin:0 auto;background:#FFFFFF;"
+        "border:1px solid #E2E8F0;border-top:3px solid #059669;border-radius:10px;padding:28px;'>"
+        "<p style='margin:0 0 12px;font-size:17px;font-weight:600;color:#0F172A;'>"
+        "Reset kata sandi CekHelm</p>"
+        "<p style='margin:0 0 18px;font-size:14px;line-height:1.5;color:#334155;'>"
+        "Kami menerima permintaan untuk mengatur ulang kata sandi akun CekHelm Anda. "
+        "Gunakan kode verifikasi berikut di dalam aplikasi:</p>"
+        "<div style='margin:0 0 18px;padding:14px 18px;background:#F1F5F9;"
+        "border-left:3px solid #059669;border-radius:6px;font-family:Consolas,monospace;"
+        "font-size:22px;font-weight:700;color:#0F172A;'>"
         f"{code}"
         "</div>"
-        f"<p style='margin:18px 0 8px;color:#475569;font-size:13px;'>Kode ini berlaku selama <b>{expire_minutes} menit</b> "
-        "dan hanya dapat digunakan <b>satu kali</b>.</p>"
-        "<p style='margin:0;color:#64748B;font-size:12px;'>Jika Anda tidak meminta kode ini, silakan abaikan email ini.</p>"
+        f"<p style='margin:0 0 10px;font-size:13px;line-height:1.5;color:#334155;'>"
+        f"Kode ini berlaku selama <strong>{expire_minutes} menit</strong> dan hanya dapat digunakan satu kali.</p>"
+        "<p style='margin:0;font-size:12px;line-height:1.5;color:#64748B;'>"
+        "Jika Anda tidak meminta pengaturan ulang kata sandi, abaikan email ini.</p>"
         "</div></body></html>"
     )
     msg.set_content(plain_body)
