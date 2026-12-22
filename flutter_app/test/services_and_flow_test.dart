@@ -576,7 +576,7 @@ void main() {
             theme: AppTheme.lightTheme,
             darkTheme: AppTheme.darkTheme,
             themeMode: ThemeMode.dark,
-            home: const MainNavigationScreen(),
+            home: const MainNavigationScreen(enableUpdateCheck: false),
           ),
         ),
       );

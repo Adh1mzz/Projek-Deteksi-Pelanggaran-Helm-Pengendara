@@ -705,13 +705,13 @@ class _ProfileScreenState extends State<ProfileScreen> with WidgetsBindingObserv
                             : LucideIcons.sun,
                       ),
                       title: const Text(
-                        'Tampilan Aplikasi',
+                        'Change Theme',
                         style: TextStyle(fontWeight: FontWeight.w600),
                       ),
                       subtitle: Text(
                         themeProvider.isDarkMode
-                            ? 'Mode Malam Elegan (Midnight Indigo)'
-                            : 'Mode Cerah Elegan (Porcelain)',
+                            ? 'Dark Theme'
+                            : 'Light Theme',
                       ),
                       value: themeProvider.isDarkMode,
                       onChanged: (val) => themeProvider.toggleDarkMode(val),

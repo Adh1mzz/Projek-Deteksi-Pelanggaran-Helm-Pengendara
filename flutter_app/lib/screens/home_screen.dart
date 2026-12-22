@@ -7,6 +7,7 @@ import '../core/theme/app_theme.dart';
 import '../models/detection_model.dart';
 import '../providers/auth_provider.dart';
 import '../providers/detection_provider.dart';
+import '../widgets/skeleton_card.dart';
 import '../widgets/user_avatar.dart';
 import 'view_profile_screen.dart';
 
@@ -265,10 +266,7 @@ class HomeScreen extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               if (detection.isLoadingSummary && summary.recentItems.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 28),
-                  child: Center(child: CircularProgressIndicator(strokeWidth: 2.5)),
-                )
+                const SkeletonCardList(count: 3, cardHeight: 74)
               else if (detection.errorMessage != null &&
                   summary.recentItems.isEmpty)
                 Card(

@@ -10,6 +10,7 @@ import '../core/theme/app_theme.dart';
 import '../models/detection_model.dart';
 import '../providers/auth_provider.dart';
 import '../providers/detection_provider.dart';
+import '../widgets/skeleton_card.dart';
 import '../widgets/tnkb_plate_card.dart';
 
 class HistoryScreen extends StatefulWidget {
@@ -377,7 +378,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
               child: RefreshIndicator(
                 onRefresh: () => _reload(),
                 child: detection.isLoadingHistory && detection.history.isEmpty
-                    ? const Center(child: CircularProgressIndicator(strokeWidth: 2.5))
+                    ? ListView(
+                        physics: AppTheme.platformScrollPhysics,
+                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 104),
+                        children: const [
+                          SkeletonCardList(count: 5, cardHeight: 88),
+                        ],
+                      )
                     : detection.errorMessage != null && detection.history.isEmpty
                         ? ListView(
                             physics: AppTheme.platformScrollPhysics,

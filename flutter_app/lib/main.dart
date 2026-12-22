@@ -45,6 +45,8 @@ class HelmetPlateApp extends StatelessWidget {
             title: 'CekHelm',
             debugShowCheckedModeBanner: false,
             themeMode: theme.themeMode,
+            themeAnimationDuration: const Duration(milliseconds: 500),
+            themeAnimationCurve: Curves.easeInOutCubic,
             theme: AppTheme.lightTheme,
             darkTheme: AppTheme.darkTheme,
             home: const SplashScreen(),

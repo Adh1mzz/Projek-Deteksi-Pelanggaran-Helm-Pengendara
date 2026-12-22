@@ -9,13 +9,19 @@ import 'package:provider/provider.dart';
 import '../core/theme/app_theme.dart';
 import '../providers/auth_provider.dart';
 import '../providers/detection_provider.dart';
+import '../services/update_checker_service.dart';
 import 'detect_screen.dart';
 import 'history_screen.dart';
 import 'home_screen.dart';
 import 'profile_screen.dart';
 
 class MainNavigationScreen extends StatefulWidget {
-  const MainNavigationScreen({super.key});
+  final bool enableUpdateCheck;
+
+  const MainNavigationScreen({
+    super.key,
+    this.enableUpdateCheck = true,
+  });
 
   @override
   State<MainNavigationScreen> createState() => _MainNavigationScreenState();
@@ -30,7 +36,14 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadInitialData());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadInitialData();
+      if (widget.enableUpdateCheck &&
+          !const bool.fromEnvironment('FLUTTER_TEST') &&
+          mounted) {
+        UpdateCheckerService.checkAndPrompt(context);
+      }
+    });
   }
 
   Future<void> _loadInitialData() async {

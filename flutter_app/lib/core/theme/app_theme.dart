@@ -28,16 +28,16 @@ class AppColors {
   static const Color lightBackground = Color(0xFFF4F7F6);
   static const Color lightSurface = Color(0xFFFFFFFF);
   static const Color lightSurfaceSubtle = Color(0xFFECF2F0);
-  static const Color lightBorder = Color(0xFFE2E8F0);
-  static const Color lightTextPrimary = Color(0xFF0B1324);
-  static const Color lightTextSecondary = Color(0xFF52607A);
+  static const Color lightBorder = Color(0xFFDDE6E3);
+  static const Color lightTextPrimary = Color(0xFF0B0F19);
+  static const Color lightTextSecondary = Color(0xFF475569);
 
   // Permukaan Mode Malam (Deep Charcoal Slate — bertingkat & nyaman dipandang)
   static const Color darkBackground = Color(0xFF070B12);
   static const Color darkSurface = Color(0xFF0E161B);
   static const Color darkSurfaceElevated = Color(0xFF152229);
   static const Color darkBorder = Color(0xFF1F3338);
-  static const Color darkTextPrimary = Color(0xFFF1F5F9);
+  static const Color darkTextPrimary = Color(0xFFF8FAFC);
   static const Color darkTextSecondary = Color(0xFF94A3B8);
 
   // Gradien Elegan
