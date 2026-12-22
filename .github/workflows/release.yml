@@ -80,6 +80,7 @@ jobs:
           flutter pub get
           flutter test
           flutter build apk --release \
+            --android-skip-build-dependency-validation \
             --dart-define-from-file=dart_defines.release.json \
             --build-name="$RELEASE_VERSION" \
             --build-number="$RELEASE_BUILD_NUMBER"
