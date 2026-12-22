@@ -3,8 +3,7 @@
 Sistem pencatatan kepatuhan helm pengendara sepeda motor dan pembacaan plat nomor TNKB Indonesia (**YOLOv11-Nano + OCR**) dengan arsitektur **Single Backend, Multi Client**:
 1. **Backend REST API (FastAPI v2)**: menjalankan model deteksi objek **YOLOv11n** (`training/weights/best.pt`), asosiasi pengendara, helm, dan plat nomor, OCR TNKB berbasis EasyOCR, pemetaan wilayah plat, autentikasi (Email/Password, Google OAuth 2.0, Apple Sign-In), rotasi refresh token, rate limit, dan riwayat SQLite.
 2. **Aplikasi Mobile Flutter (`flutter_app/`, khusus Android & iOS)**: antarmuka portrait untuk penggunaan lapangan dengan 4 tab (Beranda, Deteksi, Riwayat, Profil), kartu plat TNKB, ringkasan multi-pengendara, koreksi plat manual, ekspor CSV, dan Mode Terang/Gelap.
-   - Repositori GitHub: [`https://github.com/Adh1mzz/Projek-Deteksi-Pelanggaran-Helm-Pengendara.git`](https://github.com/Adh1mzz/Projek-Deteksi-Pelanggaran-Helm-Pengendara.git)
-   - Unduh rilis APK resmi: [`https://github.com/Adh1mzz/Projek-Deteksi-Pelanggaran-Helm-Pengendara/releases`](https://github.com/Adh1mzz/Projek-Deteksi-Pelanggaran-Helm-Pengendara/releases)
+   - Unduh rilis APK resmi: [GitHub Release](https://github.com/Adh1mzz/Projek-Deteksi-Pelanggaran-Helm-Pengendara/releases)
 3. **Bot Telegram (`telegram_bot/`)**: menerima foto dari chat Telegram, memanggil endpoint `POST /detect` pada backend yang sama, membalas ringkasan dan gambar beranotasi, serta mendukung penautan akun via OTP (`/hubungkan`).
 
 ---

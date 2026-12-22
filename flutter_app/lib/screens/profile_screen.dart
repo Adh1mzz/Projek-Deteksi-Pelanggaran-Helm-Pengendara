@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import '../core/theme/app_theme.dart';
@@ -21,10 +22,26 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> with WidgetsBindingObserver {
+  String _appVersion = '';
+
+  String get _versionLabel =>
+      _appVersion.isNotEmpty ? 'Versi $_appVersion' : 'Versi ...';
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _loadAppVersion();
+  }
+
+  Future<void> _loadAppVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (!mounted || info.version.trim().isEmpty) return;
+      setState(() => _appVersion = info.version.trim());
+    } catch (_) {
+      // Aman saat dijalankan di environment test tanpa platform channel.
+    }
   }
 
   @override
@@ -35,7 +52,7 @@ class _ProfileScreenState extends State<ProfileScreen> with WidgetsBindingObserv
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Segarkan otomatis saat pengguna kembali dari aplikasi Telegram agar badge ✅ langsung tampil
+    // Segarkan otomatis saat pengguna kembali dari aplikasi Telegram agar lencana verifikasi langsung tampil
     if (state == AppLifecycleState.resumed && mounted) {
       context.read<AuthProvider>().refreshProfile();
     }
@@ -388,22 +405,23 @@ class _ProfileScreenState extends State<ProfileScreen> with WidgetsBindingObserv
   }
 
   void _showAboutDialog(BuildContext context) {
+    final versionText = _versionLabel;
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Tentang Aplikasi'),
-        content: const Column(
+        content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            const Text(
               'CekHelm — Analisis Kepatuhan Helm, Plat Nomor & Spion',
               style: TextStyle(fontWeight: FontWeight.w700),
             ),
-            SizedBox(height: 8),
-            Text('Versi 1.0.0'),
-            SizedBox(height: 10),
-            Text(
+            const SizedBox(height: 8),
+            Text(versionText),
+            const SizedBox(height: 10),
+            const Text(
               'Aplikasi lapangan terintegrasi dengan Bot Telegram CekHelm untuk mendokumentasikan pemeriksaan pengendara secara cepat, akurat, dan rapi.',
             ),
           ],
@@ -514,16 +532,20 @@ class _ProfileScreenState extends State<ProfileScreen> with WidgetsBindingObserv
                         if (user?.isGoogleLinked == true)
                           _HeroBadgeChip(
                             label: user?.hasPassword == true
-                                ? 'Google + Sandi ✅'
-                                : 'Google Terhubung ✅',
+                                ? 'Google + Sandi'
+                                : 'Google Terhubung',
+                            icon: LucideIcons.badgeCheck,
+                            iconColor: const Color(0xFF6EE7B7),
                             bgColor: Colors.white.withValues(alpha: 0.16),
                           ),
                         _HeroBadgeChip(
                           label: isTgLinked
                               ? (tgHandle.isNotEmpty
-                                  ? 'Telegram ✅ @$tgHandle'
-                                  : 'Telegram ✅ Terverifikasi')
+                                  ? 'Telegram Terverifikasi • @$tgHandle'
+                                  : 'Telegram Terverifikasi')
                               : 'Telegram Belum Tertaut',
+                          icon: isTgLinked ? LucideIcons.badgeCheck : null,
+                          iconColor: isTgLinked ? const Color(0xFF6EE7B7) : null,
                           bgColor: isTgLinked
                               ? AppColors.compliant.withValues(alpha: 0.28)
                               : Colors.white.withValues(alpha: 0.14),
@@ -610,11 +632,19 @@ class _ProfileScreenState extends State<ProfileScreen> with WidgetsBindingObserv
                           Flexible(
                             child: Text(
                               isTgLinked
-                                  ? 'Telegram Terverifikasi ✅'
+                                  ? 'Telegram Terverifikasi'
                                   : 'Hubungkan Telegram',
                               style: const TextStyle(fontWeight: FontWeight.w700),
                             ),
                           ),
+                          if (isTgLinked) ...[
+                            const SizedBox(width: 6),
+                            const Icon(
+                              LucideIcons.badgeCheck,
+                              size: 16,
+                              color: AppColors.compliant,
+                            ),
+                          ],
                         ],
                       ),
                       subtitle: Text(
@@ -634,13 +664,24 @@ class _ProfileScreenState extends State<ProfileScreen> with WidgetsBindingObserv
                                 color: AppColors.compliant.withValues(alpha: 0.16),
                                 borderRadius: BorderRadius.circular(99),
                               ),
-                              child: const Text(
-                                '✅ Aktif',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.compliant,
-                                ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    LucideIcons.badgeCheck,
+                                    size: 14,
+                                    color: AppColors.compliant,
+                                  ),
+                                  SizedBox(width: 4),
+                                  Text(
+                                    'Aktif',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.compliant,
+                                    ),
+                                  ),
+                                ],
                               ),
                             )
                           : const Icon(LucideIcons.chevronRight),
@@ -683,7 +724,7 @@ class _ProfileScreenState extends State<ProfileScreen> with WidgetsBindingObserv
                         'Bantuan & Tentang Aplikasi',
                         style: TextStyle(fontWeight: FontWeight.w600),
                       ),
-                      subtitle: const Text('Versi 1.0.0'),
+                      subtitle: Text(_versionLabel),
                       trailing: const Icon(LucideIcons.chevronRight),
                       onTap: () => _showAboutDialog(context),
                     ),
@@ -743,12 +784,15 @@ class _HeroBadgeChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            label,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
+          Flexible(
+            child: Text(
+              label,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
           if (icon != null) ...[

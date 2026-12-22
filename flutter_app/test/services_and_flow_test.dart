@@ -22,6 +22,7 @@ import 'package:helmet_plate_detector/services/profile_service.dart';
 import 'package:helmet_plate_detector/services/storage_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
 class _InMemoryStorageService extends StorageService {
@@ -472,7 +473,7 @@ void main() {
     });
   });
 
-  group('Upgrade Total: Model, Profil Verifikasi Telegram ✅ & Navigasi Animasi', () {
+  group('Upgrade Total: Model, Profil Verifikasi Telegram & Navigasi Animasi', () {
     test('UserModel dan DetectionRecord memparsing field Telegram & spion/boncengan', () {
       final user = UserModel.fromJson({
         ..._sampleUserJson(),
@@ -515,7 +516,7 @@ void main() {
       expect(record.boxes.first.displayLabel, 'Spion');
     });
 
-    testWidgets('ProfileScreen menampilkan badge Telegram Terverifikasi ✅ saat sudah terhubung',
+    testWidgets('ProfileScreen menampilkan badge Telegram Terverifikasi saat sudah terhubung',
         (WidgetTester tester) async {
       final verifiedUser = UserModel.fromJson({
         ..._sampleUserJson(),
@@ -544,9 +545,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Telegram Terverifikasi ✅'), findsWidgets);
+      expect(find.textContaining('Telegram Terverifikasi'), findsWidgets);
       expect(find.textContaining('@ilhams_officer'), findsWidgets);
-      expect(find.textContaining('Google Terhubung ✅'), findsOneWidget);
+      expect(find.text('Google Terhubung'), findsOneWidget);
+      expect(find.byIcon(LucideIcons.badgeCheck), findsWidgets);
     });
 
     testWidgets('MainNavigationScreen berpindah antar 4 tab dengan animasi di mode gelap',
@@ -592,7 +594,8 @@ void main() {
       await tester.tap(find.text('Profil').last);
       await tester.pumpAndSettle();
       expect(find.text('Petugas Uji'), findsOneWidget);
-      expect(find.textContaining('Telegram Terverifikasi ✅'), findsWidgets);
+      expect(find.textContaining('Telegram Terverifikasi'), findsWidgets);
+      expect(find.byIcon(LucideIcons.badgeCheck), findsWidgets);
     });
 
     testWidgets('LoginScreen menerima username admin tanpa error validasi email',
@@ -705,7 +708,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Atur Kata Sandi Manual'), findsOneWidget);
-      expect(find.text('Google Terhubung ✅'), findsOneWidget);
+      expect(find.text('Google Terhubung'), findsOneWidget);
+      expect(find.byIcon(LucideIcons.badgeCheck), findsOneWidget);
     });
 
     testWidgets('LoginScreen menawarkan tombol Atur Sandi bila akun Google belum punya kata sandi',

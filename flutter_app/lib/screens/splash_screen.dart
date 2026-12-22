@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -27,6 +30,10 @@ class _SplashScreenState extends State<SplashScreen>
   late final Animation<double> _subtitleSlide;
   late final Animation<double> _exitSlide;
   late final Animation<double> _exitFade;
+  AudioPlayer? _audioPlayer;
+  Timer? _fadeTimer;
+  double _currentVolume = 0.0;
+  bool _audioStarted = false;
 
   @override
   void initState() {
@@ -80,9 +87,90 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   void dispose() {
+    _fadeTimer?.cancel();
+    _fadeTimer = null;
+    try {
+      _audioPlayer?.stop();
+      _audioPlayer?.dispose();
+    } catch (_) {}
     _entryController.dispose();
     _exitController.dispose();
     super.dispose();
+  }
+
+  Future<void> _fadeVolume({
+    required double from,
+    required double to,
+    required Duration duration,
+    VoidCallback? onComplete,
+  }) async {
+    _fadeTimer?.cancel();
+    final player = _audioPlayer;
+    if (player == null) {
+      onComplete?.call();
+      return;
+    }
+    const steps = 14;
+    final stepMs = (duration.inMilliseconds / steps).round().clamp(16, 120);
+    var tick = 0;
+    final completer = Completer<void>();
+
+    _fadeTimer = Timer.periodic(Duration(milliseconds: stepMs), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        if (!completer.isCompleted) completer.complete();
+        return;
+      }
+      tick++;
+      final progress = (tick / steps).clamp(0.0, 1.0);
+      final vol = from + (to - from) * progress;
+      _currentVolume = vol.clamp(0.0, 1.0);
+      try {
+        player.setVolume(_currentVolume);
+      } catch (_) {}
+      if (progress >= 1.0) {
+        timer.cancel();
+        onComplete?.call();
+        if (!completer.isCompleted) completer.complete();
+      }
+    });
+
+    await completer.future;
+  }
+
+  Future<void> _startSirenFadeIn() async {
+    if (_audioStarted || !mounted) return;
+    _audioStarted = true;
+    try {
+      final player = AudioPlayer();
+      _audioPlayer = player;
+      await player.setReleaseMode(ReleaseMode.stop);
+      await player.setVolume(0.0);
+      await player.play(AssetSource('audio/siren-intro.mp3'));
+      _currentVolume = 0.0;
+      unawaited(
+        _fadeVolume(
+          from: 0.0,
+          to: 0.7,
+          duration: const Duration(milliseconds: 700),
+        ),
+      );
+    } catch (_) {
+      // Aman di flutter test atau perangkat tanpa layanan audio.
+    }
+  }
+
+  Future<void> _stopSirenWithFadeOut() async {
+    final player = _audioPlayer;
+    if (player == null) return;
+    try {
+      await _fadeVolume(
+        from: _currentVolume,
+        to: 0.0,
+        duration: const Duration(milliseconds: 550),
+      );
+      await player.stop();
+    } catch (_) {}
   }
 
   Future<void> _bootstrap() async {
@@ -98,15 +186,21 @@ class _SplashScreenState extends State<SplashScreen>
 
     final auth = context.read<AuthProvider>();
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    if (!disableAnimations) {
+      unawaited(_startSirenFadeIn());
+    }
     final results = await Future.wait<dynamic>([
       auth.checkSavedSession(),
-      Future<void>.delayed(Duration(milliseconds: disableAnimations ? 0 : 2800)),
+      Future<void>.delayed(Duration(milliseconds: disableAnimations ? 0 : 3100)),
     ]);
     final hasSession = results.first as bool;
     if (!mounted) return;
 
     if (!disableAnimations) {
-      await _exitController.forward();
+      await Future.wait<void>([
+        _exitController.forward().orCancel.catchError((_) {}),
+        _stopSirenWithFadeOut(),
+      ]);
       if (!mounted) return;
     }
 
