@@ -3,7 +3,7 @@ import 'dart:io' show Platform;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -14,7 +14,9 @@ import '../core/theme/app_theme.dart';
 import '../models/detection_model.dart';
 import '../providers/auth_provider.dart';
 import '../providers/detection_provider.dart';
+import '../providers/locale_provider.dart';
 import '../widgets/bounding_box_painter.dart';
+import '../widgets/scanning_laser_overlay.dart';
 import '../widgets/tnkb_plate_card.dart';
 import 'live_camera_screen.dart';
 
@@ -349,10 +351,11 @@ class _DetectScreenState extends State<DetectScreen> {
     final record = detection.latestResult;
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final strings = AppStrings.of(context);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Pemeriksaan'),
+        title: Text(strings.inspectTitle),
         actions: [
           if (record != null && record.boxes.isNotEmpty)
             TextButton.icon(
@@ -363,7 +366,11 @@ class _DetectScreenState extends State<DetectScreen> {
                     : LucideIcons.eyeOff,
                 size: 18,
               ),
-              label: Text(_showBoxes ? 'Kotak Aktif' : 'Kotak Mati'),
+              label: Text(
+                strings.isEn
+                    ? (_showBoxes ? 'Boxes On' : 'Boxes Off')
+                    : (_showBoxes ? 'Kotak Aktif' : 'Kotak Mati'),
+              ),
             ),
         ],
       ),
@@ -397,7 +404,9 @@ class _DetectScreenState extends State<DetectScreen> {
               if (imageBytes != null && !detection.isDetecting) ...[
                 const SizedBox(height: 6),
                 Text(
-                  'Ketuk foto untuk memperbesar tampilan',
+                  strings.isEn
+                      ? 'Tap photo to zoom in'
+                      : 'Ketuk foto untuk memperbesar tampilan',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: isDark
@@ -417,7 +426,7 @@ class _DetectScreenState extends State<DetectScreen> {
                           ? null
                           : () => _pickAndDetect(ImageSource.camera),
                       icon: const Icon(LucideIcons.camera),
-                      label: const Text('Ambil Foto'),
+                      label: Text(strings.captureBtn),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -427,7 +436,7 @@ class _DetectScreenState extends State<DetectScreen> {
                           ? null
                           : () => _pickAndDetect(ImageSource.gallery),
                       icon: const Icon(LucideIcons.images),
-                      label: const Text('Pilih Galeri'),
+                      label: Text(strings.galleryBtn),
                     ),
                   ),
                 ],
@@ -520,7 +529,9 @@ class _DetectScreenState extends State<DetectScreen> {
               ),
               const SizedBox(height: 12),
               Text(
-                'Belum ada foto dipilih. Ambil foto pengendara atau pilih dari galeri.',
+                AppStrings.of(context).isEn
+                    ? 'No photo selected yet. Take a rider photo or choose from gallery.'
+                    : 'Belum ada foto dipilih. Ambil foto pengendara atau pilih dari galeri.',
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: isDark
@@ -564,6 +575,10 @@ class _DetectScreenState extends State<DetectScreen> {
             )
           else
             Image.memory(imageBytes, fit: BoxFit.contain),
+          if (isDetecting)
+            ScanningLaserOverlay(
+              laserColor: Theme.of(context).colorScheme.primary,
+            ),
           if (!isDetecting)
             Positioned(
               right: 10,

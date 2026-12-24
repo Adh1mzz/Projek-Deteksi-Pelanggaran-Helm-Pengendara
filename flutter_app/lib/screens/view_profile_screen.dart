@@ -1,10 +1,12 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
 import '../core/theme/app_theme.dart';
 import '../providers/auth_provider.dart';
+import '../providers/locale_provider.dart';
+import '../widgets/brand_logos.dart';
 import '../widgets/user_avatar.dart';
 import 'edit_profile_screen.dart';
 
@@ -31,18 +33,21 @@ class _ViewProfileScreenState extends State<ViewProfileScreen> {
     final user = context.watch<AuthProvider>().user;
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final strings = AppStrings.of(context);
 
     final joinedText = user?.createdAt != null
         ? DateFormat('d MMMM yyyy').format(user!.createdAt!.toLocal())
         : '-';
 
     final accountBadge = user?.isGoogleLinked == true
-        ? 'Tertaut Google'
-        : (user?.isAppleLinked == true ? 'Tertaut Apple' : 'Akun Terverifikasi');
+        ? (strings.isEn ? 'Linked with Google' : 'Tertaut Google')
+        : (user?.isAppleLinked == true
+            ? (strings.isEn ? 'Linked with Apple' : 'Tertaut Apple')
+            : (strings.isEn ? 'Verified Account' : 'Akun Terverifikasi'));
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Lihat Profil'),
+        title: Text(strings.viewProfile),
         actions: [
           TextButton.icon(
             onPressed: () {
@@ -51,7 +56,7 @@ class _ViewProfileScreenState extends State<ViewProfileScreen> {
               );
             },
             icon: const Icon(LucideIcons.pencil, size: 18),
-            label: const Text('Ubah Profil'),
+            label: Text(strings.editProfile),
           ),
         ],
       ),
@@ -72,38 +77,51 @@ class _ViewProfileScreenState extends State<ViewProfileScreen> {
                       radius: 48,
                     ),
                     const SizedBox(height: 14),
-                    Text(
-                      user?.name ?? '-',
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                      textAlign: TextAlign.center,
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            user?.name ?? '-',
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        const MetaVerifiedBadge(size: 20),
+                      ],
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 5,
                       ),
                       decoration: BoxDecoration(
-                        color: isDark
-                            ? AppColors.compliantSoftDark
-                            : AppColors.compliantSoftLight,
+                        color: const Color(0xFF0088F5)
+                            .withValues(alpha: isDark ? 0.16 : 0.10),
                         borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: const Color(0xFF0088F5)
+                              .withValues(alpha: isDark ? 0.30 : 0.22),
+                        ),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(
-                            LucideIcons.badgeCheck,
-                            size: 16,
-                            color: AppColors.compliant,
-                          ),
+                          const MetaVerifiedBadge(size: 14),
                           const SizedBox(width: 6),
                           Text(
                             accountBadge,
-                            style: const TextStyle(
-                              color: AppColors.compliant,
+                            style: TextStyle(
+                              color: isDark
+                                  ? const Color(0xFF60A5FA)
+                                  : const Color(0xFF0070D2),
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
                             ),
@@ -125,7 +143,9 @@ class _ViewProfileScreenState extends State<ViewProfileScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Ringkasan Pemeriksaan',
+                      strings.isEn
+                          ? 'Inspection Summary'
+                          : 'Ringkasan Pemeriksaan',
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
@@ -143,7 +163,7 @@ class _ViewProfileScreenState extends State<ViewProfileScreen> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: _ProfileStatBox(
-                            label: 'Patuh',
+                            label: strings.compliant,
                             value: '${user?.compliantCount ?? 0}',
                             color: AppColors.compliant,
                           ),
@@ -151,7 +171,7 @@ class _ViewProfileScreenState extends State<ViewProfileScreen> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: _ProfileStatBox(
-                            label: 'Pelanggaran',
+                            label: strings.violations,
                             value: '${user?.violationCount ?? 0}',
                             color: AppColors.violation,
                           ),
@@ -172,7 +192,9 @@ class _ViewProfileScreenState extends State<ViewProfileScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Informasi Petugas',
+                      strings.isEn
+                          ? 'Officer Information'
+                          : 'Informasi Petugas',
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
@@ -180,7 +202,8 @@ class _ViewProfileScreenState extends State<ViewProfileScreen> {
                     const SizedBox(height: 14),
                     _InfoFieldRow(
                       icon: LucideIcons.idCard,
-                      label: 'NIP / ID Petugas',
+                      label:
+                          strings.isEn ? 'NIP / Officer ID' : 'NIP / ID Petugas',
                       value: (user?.nip.isNotEmpty ?? false) ? user!.nip : '-',
                     ),
                     const Divider(height: 22),
@@ -192,21 +215,23 @@ class _ViewProfileScreenState extends State<ViewProfileScreen> {
                     const Divider(height: 22),
                     _InfoFieldRow(
                       icon: LucideIcons.phone,
-                      label: 'Nomor HP',
+                      label: strings.isEn ? 'Phone Number' : 'Nomor HP',
                       value: (user?.phone.isNotEmpty ?? false) ? user!.phone : '-',
                     ),
                     const Divider(height: 22),
                     _InfoFieldRow(
                       icon: LucideIcons.briefcase,
-                      label: 'Jabatan',
+                      label: strings.isEn ? 'Role' : 'Jabatan',
                       value: (user?.role.isNotEmpty ?? false)
                           ? user!.role
-                          : 'Petugas Lapangan',
+                          : (strings.isEn ? 'Field Officer' : 'Petugas Lapangan'),
                     ),
                     const Divider(height: 22),
                     _InfoFieldRow(
                       icon: LucideIcons.mapPin,
-                      label: 'Lokasi / Pos Tugas',
+                      label: strings.isEn
+                          ? 'Location / Post'
+                          : 'Lokasi / Pos Tugas',
                       value: (user?.location.isNotEmpty ?? false)
                           ? user!.location
                           : '-',
@@ -214,7 +239,7 @@ class _ViewProfileScreenState extends State<ViewProfileScreen> {
                     const Divider(height: 22),
                     _InfoFieldRow(
                       icon: LucideIcons.calendar,
-                      label: 'Tanggal Bergabung',
+                      label: strings.isEn ? 'Joined Date' : 'Tanggal Bergabung',
                       value: joinedText,
                     ),
                   ],
@@ -232,7 +257,7 @@ class _ViewProfileScreenState extends State<ViewProfileScreen> {
                   );
                 },
                 icon: const Icon(LucideIcons.pencil),
-                label: const Text('Ubah Profil'),
+                label: Text(strings.editProfile),
               ),
             ),
           ],

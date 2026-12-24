@@ -1,12 +1,13 @@
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
 import '../core/theme/app_theme.dart';
 import '../providers/auth_provider.dart';
+import '../providers/locale_provider.dart';
 import '../widgets/user_avatar.dart';
 
 class EditProfileScreen extends StatefulWidget {
@@ -165,10 +166,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final isDark = theme.brightness == Brightness.dark;
     final isFederated =
         (user?.isGoogleLinked ?? false) || (user?.isAppleLinked ?? false);
+    final strings = AppStrings.of(context);
 
     return Scaffold(
       resizeToAvoidBottomInset: true,
-      appBar: AppBar(title: const Text('Ubah Profil')),
+      appBar: AppBar(title: Text(strings.editProfile)),
       body: SafeArea(
         child: SingleChildScrollView(
           physics: AppTheme.platformScrollPhysics,
@@ -220,7 +222,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       TextButton.icon(
                         onPressed: auth.isLoading ? null : _chooseAvatarSource,
                         icon: const Icon(LucideIcons.camera, size: 18),
-                        label: const Text('Ganti Foto'),
+                        label: Text(
+                          strings.isEn ? 'Change Photo' : 'Ganti Foto',
+                        ),
                       ),
                     ],
                   ),
@@ -231,13 +235,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   controller: _nameCtrl,
                   textCapitalization: TextCapitalization.words,
                   textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: 'Nama Lengkap',
-                    prefixIcon: Icon(LucideIcons.user),
+                  decoration: InputDecoration(
+                    labelText: strings.isEn ? 'Full Name' : 'Nama Lengkap',
+                    prefixIcon: const Icon(LucideIcons.user),
                   ),
                   validator: (v) {
                     if ((v ?? '').trim().length < 2) {
-                      return 'Nama lengkap minimal 2 karakter';
+                      return strings.isEn
+                          ? 'Full name must be at least 2 characters'
+                          : 'Nama lengkap minimal 2 karakter';
                     }
                     return null;
                   },
@@ -251,8 +257,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     labelText: 'Email',
                     prefixIcon: const Icon(LucideIcons.mail),
                     helperText: isFederated
-                        ? 'Email tertaut akun ${user?.isGoogleLinked == true ? 'Google' : 'Apple'} dan tidak dapat diubah.'
-                        : 'Email akun tidak dapat diubah.',
+                        ? (strings.isEn
+                            ? 'Linked with ${user?.isGoogleLinked == true ? 'Google' : 'Apple'} and cannot be changed.'
+                            : 'Email tertaut akun ${user?.isGoogleLinked == true ? 'Google' : 'Apple'} dan tidak dapat diubah.')
+                        : (strings.isEn
+                            ? 'Account email cannot be changed.'
+                            : 'Email akun tidak dapat diubah.'),
                     helperStyle: TextStyle(
                       color: isDark
                           ? AppColors.darkTextSecondary
@@ -264,9 +274,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 TextFormField(
                   controller: _nipCtrl,
                   textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: 'NIP / ID Petugas',
-                    prefixIcon: Icon(LucideIcons.idCard),
+                  decoration: InputDecoration(
+                    labelText:
+                        strings.isEn ? 'NIP / Officer ID' : 'NIP / ID Petugas',
+                    prefixIcon: const Icon(LucideIcons.idCard),
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -274,16 +285,18 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   controller: _phoneCtrl,
                   keyboardType: TextInputType.phone,
                   textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: 'Nomor HP',
-                    prefixIcon: Icon(LucideIcons.phone),
+                  decoration: InputDecoration(
+                    labelText: strings.isEn ? 'Phone Number' : 'Nomor HP',
+                    prefixIcon: const Icon(LucideIcons.phone),
                   ),
                   validator: (v) {
                     final val = (v ?? '').trim();
                     if (val.isEmpty) return null;
                     final digits = val.replaceAll(RegExp(r'[^0-9+]'), '');
                     if (digits.length < 9) {
-                      return 'Format nomor HP tidak valid';
+                      return strings.isEn
+                          ? 'Invalid phone number format'
+                          : 'Format nomor HP tidak valid';
                     }
                     return null;
                   },
@@ -294,9 +307,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   readOnly: true,
                   enabled: false,
                   decoration: InputDecoration(
-                    labelText: 'Jabatan',
+                    labelText: strings.isEn ? 'Role' : 'Jabatan',
                     prefixIcon: const Icon(LucideIcons.briefcase),
-                    helperText: 'Jabatan dikelola oleh administrator sistem.',
+                    helperText: strings.isEn
+                        ? 'Role is managed by system administrator.'
+                        : 'Jabatan dikelola oleh administrator sistem.',
                     helperStyle: TextStyle(
                       color: isDark
                           ? AppColors.darkTextSecondary
@@ -309,10 +324,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   controller: _locationCtrl,
                   textCapitalization: TextCapitalization.words,
                   textInputAction: TextInputAction.done,
-                  decoration: const InputDecoration(
-                    labelText: 'Lokasi / Pos Tugas',
-                    hintText: 'Contoh: Pos Gerbang Utama',
-                    prefixIcon: Icon(LucideIcons.mapPin),
+                  decoration: InputDecoration(
+                    labelText: strings.isEn
+                        ? 'Location / Post'
+                        : 'Lokasi / Pos Tugas',
+                    hintText: strings.isEn
+                        ? 'Example: Main Gate Post'
+                        : 'Contoh: Pos Gerbang Utama',
+                    prefixIcon: const Icon(LucideIcons.mapPin),
                   ),
                 ),
                 const SizedBox(height: 24),
@@ -327,7 +346,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                             color: Colors.white,
                           ),
                         )
-                      : const Text('Simpan Perubahan'),
+                      : Text(strings.isEn ? 'Save Changes' : 'Simpan Perubahan'),
                 ),
               ],
             ),

@@ -1,6 +1,4 @@
-import 'package:curved_labeled_navigation_bar/curved_navigation_bar.dart';
-import 'package:curved_labeled_navigation_bar/curved_navigation_bar_item.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -9,7 +7,10 @@ import 'package:provider/provider.dart';
 import '../core/theme/app_theme.dart';
 import '../providers/auth_provider.dart';
 import '../providers/detection_provider.dart';
+import '../providers/locale_provider.dart';
+import '../providers/theme_provider.dart';
 import '../services/update_checker_service.dart';
+import '../widgets/curved_sliding_notch_nav.dart';
 import 'detect_screen.dart';
 import 'history_screen.dart';
 import 'home_screen.dart';
@@ -87,6 +88,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   void _openHistoryTab() => _selectTab(2);
 
+  void _openProfileTab() => _selectTab(3);
+
   Widget _buildActiveScreen() {
     switch (_currentIndex) {
       case 0:
@@ -96,6 +99,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             onQuickCapture: () => _openDetectWithSource(ImageSource.camera),
             onQuickGallery: () => _openDetectWithSource(ImageSource.gallery),
             onViewAllHistory: _openHistoryTab,
+            onOpenProfile: _openProfileTab,
           ),
         );
       case 1:
@@ -126,31 +130,35 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   @override
   Widget build(BuildContext context) {
     final movingForward = _currentIndex >= _previousIndex;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final barColor = isDark ? AppColors.darkSurfaceElevated : AppColors.lightSurface;
-    final buttonBg = isDark ? AppColors.primaryBlue : AppColors.navy;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final strings = AppStrings.of(context);
+
+    AppPresetPalette palette;
+    try {
+      palette = context.watch<ThemeProvider>().palette;
+    } catch (_) {
+      palette = AppTheme.paletteOf(AppThemePreset.emeraldPorcelain);
+    }
+
+    final barColor = isDark
+        ? palette.surfaceDark.withValues(alpha: 0.97)
+        : Colors.white.withValues(alpha: 0.96);
     final inactiveColor =
         isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
-    final activeLabelColor = isDark ? AppColors.primaryBlueDark : AppColors.navy;
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
-
-    TextStyle labelStyle(bool selected) => TextStyle(
-          fontSize: 11,
-          fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
-          color: selected ? activeLabelColor : inactiveColor,
-        );
+    final borderColor = theme.colorScheme.outline;
 
     return Scaffold(
       extendBody: true,
       body: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 300),
+        duration: const Duration(milliseconds: 280),
         switchInCurve: Curves.easeOutCubic,
         switchOutCurve: Curves.easeInCubic,
         transitionBuilder: (child, animation) {
           final isIncoming = child.key == ValueKey<int>(_currentIndex);
           final beginOffset = isIncoming
-              ? Offset(movingForward ? 0.05 : -0.05, 0)
-              : Offset(movingForward ? -0.03 : 0.03, 0);
+              ? Offset(movingForward ? 0.045 : -0.045, 0)
+              : Offset(movingForward ? -0.025 : 0.025, 0);
           return FadeTransition(
             opacity: animation,
             child: SlideTransition(
@@ -164,59 +172,30 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         },
         child: _buildActiveScreen(),
       ),
-      bottomNavigationBar: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          CurvedNavigationBar(
-            index: _currentIndex,
-            height: 62,
-            color: barColor,
-            buttonBackgroundColor: buttonBg,
-            backgroundColor: Colors.transparent,
-            animationCurve: Curves.easeInOutCubic,
-            animationDuration: const Duration(milliseconds: 350),
-            onTap: _selectTab,
-            items: [
-              CurvedNavigationBarItem(
-                child: Icon(
-                  LucideIcons.house,
-                  size: 22,
-                  color: _currentIndex == 0 ? Colors.white : inactiveColor,
-                ),
-                label: 'Beranda',
-                labelStyle: labelStyle(_currentIndex == 0),
-              ),
-              CurvedNavigationBarItem(
-                child: Icon(
-                  LucideIcons.scanLine,
-                  size: 22,
-                  color: _currentIndex == 1 ? Colors.white : inactiveColor,
-                ),
-                label: 'Deteksi',
-                labelStyle: labelStyle(_currentIndex == 1),
-              ),
-              CurvedNavigationBarItem(
-                child: Icon(
-                  LucideIcons.receiptText,
-                  size: 22,
-                  color: _currentIndex == 2 ? Colors.white : inactiveColor,
-                ),
-                label: 'Riwayat',
-                labelStyle: labelStyle(_currentIndex == 2),
-              ),
-              CurvedNavigationBarItem(
-                child: Icon(
-                  LucideIcons.userRound,
-                  size: 22,
-                  color: _currentIndex == 3 ? Colors.white : inactiveColor,
-                ),
-                label: 'Profil',
-                labelStyle: labelStyle(_currentIndex == 3),
-              ),
-            ],
+      bottomNavigationBar: CurvedSlidingNotchNavBar(
+        currentIndex: _currentIndex,
+        onTap: _selectTab,
+        palette: palette,
+        barColor: barColor,
+        inactiveColor: inactiveColor,
+        borderColor: borderColor,
+        items: [
+          CurvedNavTabItem(
+            icon: LucideIcons.house,
+            label: strings.tabHome,
           ),
-          if (bottomInset > 0)
-            Container(height: bottomInset, color: barColor),
+          CurvedNavTabItem(
+            icon: LucideIcons.scanLine,
+            label: strings.tabDetect,
+          ),
+          CurvedNavTabItem(
+            icon: LucideIcons.receiptText,
+            label: strings.tabHistory,
+          ),
+          CurvedNavTabItem(
+            icon: LucideIcons.userRound,
+            label: strings.tabProfile,
+          ),
         ],
       ),
     );

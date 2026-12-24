@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Kartu placeholder shimmer halus murni Flutter (tanpa package tambahan).
 class SkeletonCard extends StatefulWidget {

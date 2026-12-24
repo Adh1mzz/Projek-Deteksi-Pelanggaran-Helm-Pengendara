@@ -1,12 +1,13 @@
 import 'dart:async';
 
 import 'package:audioplayers/audioplayers.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/constants/api_config.dart';
 import '../core/theme/app_theme.dart';
 import '../providers/auth_provider.dart';
+import '../providers/theme_provider.dart';
 import '../widgets/animated_rider_illustration.dart';
 import '../widgets/helmet_icon.dart';
 import 'login_screen.dart';
@@ -21,15 +22,20 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen>
     with TickerProviderStateMixin {
+  // Total durasi intro: 10 detik (masuk -> berhenti tengah -> maju keluar).
+  static const Duration _entryHoldDuration = Duration(milliseconds: 7800);
+  static const Duration _exitDuration = Duration(milliseconds: 2200);
+
   late final AnimationController _entryController;
   late final AnimationController _exitController;
-  late final Animation<double> _riderSlide;
-  late final Animation<double> _titleOpacity;
-  late final Animation<double> _titleSlide;
-  late final Animation<double> _subtitleOpacity;
-  late final Animation<double> _subtitleSlide;
+  late final Animation<double> _riderEnter;
+  late final Animation<double> _brandBounceX;
+  late final Animation<double> _brandOpacity;
+  late final Animation<double> _checkDraw;
+  late final Animation<double> _manifestProgress;
   late final Animation<double> _exitSlide;
   late final Animation<double> _exitFade;
+
   AudioPlayer? _audioPlayer;
   Timer? _fadeTimer;
   double _currentVolume = 0.0;
@@ -40,48 +46,59 @@ class _SplashScreenState extends State<SplashScreen>
     super.initState();
     _entryController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1850),
+      duration: _entryHoldDuration,
     );
     _exitController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 650),
+      duration: _exitDuration,
     );
 
-    _riderSlide = Tween<double>(begin: -1.15, end: 0).animate(
+    // 0.0 – 2.2 dtk: motor meluncur masuk dari kiri lalu berhenti di tengah.
+    _riderEnter = Tween<double>(begin: -1.25, end: 0.0).animate(
       CurvedAnimation(
         parent: _entryController,
-        curve: const Interval(0.0, 0.38, curve: Curves.easeOutCubic),
+        curve: const Interval(0.0, 0.28, curve: Curves.easeOutCubic),
       ),
     );
-    _titleOpacity = CurvedAnimation(
+
+    // 2.2 – 3.5 dtk: "MotoCheck" bounce left (memantul halus dari kiri).
+    _brandBounceX = Tween<double>(begin: -72.0, end: 0.0).animate(
+      CurvedAnimation(
+        parent: _entryController,
+        curve: const Interval(0.28, 0.45, curve: Curves.easeOutBack),
+      ),
+    );
+    _brandOpacity = CurvedAnimation(
       parent: _entryController,
-      curve: const Interval(0.54, 0.76, curve: Curves.easeOut),
+      curve: const Interval(0.28, 0.39, curve: Curves.easeOut),
     );
-    _titleSlide = Tween<double>(begin: 14, end: 0).animate(
-      CurvedAnimation(
-        parent: _entryController,
-        curve: const Interval(0.54, 0.76, curve: Curves.easeOutCubic),
-      ),
-    );
-    _subtitleOpacity = CurvedAnimation(
+
+    // 3.5 – 4.3 dtk: centang hijau menggambar dirinya sendiri di akhir kata.
+    _checkDraw = CurvedAnimation(
       parent: _entryController,
-      curve: const Interval(0.73, 0.95, curve: Curves.easeOut),
+      curve: const Interval(0.44, 0.56, curve: Curves.easeOutCubic),
     );
-    _subtitleSlide = Tween<double>(begin: 12, end: 0).animate(
+
+    // 4.3 – 5.8 dtk: efek manifest pada "TRAFFIC SAFETY & ENFORCEMENT".
+    _manifestProgress = CurvedAnimation(
+      parent: _entryController,
+      curve: const Interval(0.55, 0.74, curve: Curves.easeOutCubic),
+    );
+
+    // 7.8 – 10.0 dtk: motor melaju maju keluar ke kanan layar.
+    _exitSlide = Tween<double>(begin: 0.0, end: 1.4).animate(
       CurvedAnimation(
-        parent: _entryController,
-        curve: const Interval(0.73, 0.95, curve: Curves.easeOutCubic),
+        parent: _exitController,
+        curve: Curves.easeInCubic,
+      ),
+    );
+    _exitFade = Tween<double>(begin: 1.0, end: 0.0).animate(
+      CurvedAnimation(
+        parent: _exitController,
+        curve: const Interval(0.25, 1.0, curve: Curves.easeIn),
       ),
     );
 
-    _exitSlide = Tween<double>(begin: 0, end: 1.35).animate(
-      CurvedAnimation(parent: _exitController, curve: Curves.easeInOutCubic),
-    );
-    _exitFade = Tween<double>(begin: 1, end: 0).animate(
-      CurvedAnimation(parent: _exitController, curve: Curves.easeIn),
-    );
-
-    _entryController.forward();
     WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrap());
   }
 
@@ -144,14 +161,14 @@ class _SplashScreenState extends State<SplashScreen>
     try {
       final player = AudioPlayer();
       _audioPlayer = player;
-      await player.setReleaseMode(ReleaseMode.stop);
+      await player.setReleaseMode(ReleaseMode.loop);
       await player.setVolume(0.0);
       await player.play(AssetSource('audio/siren-intro.mp3'));
       _currentVolume = 0.0;
       unawaited(
         _fadeVolume(
           from: 0.0,
-          to: 0.7,
+          to: 0.70,
           duration: const Duration(milliseconds: 700),
         ),
       );
@@ -167,7 +184,7 @@ class _SplashScreenState extends State<SplashScreen>
       await _fadeVolume(
         from: _currentVolume,
         to: 0.0,
-        duration: const Duration(milliseconds: 550),
+        duration: const Duration(milliseconds: 700),
       );
       await player.stop();
     } catch (_) {}
@@ -187,11 +204,21 @@ class _SplashScreenState extends State<SplashScreen>
     final auth = context.read<AuthProvider>();
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
     if (!disableAnimations) {
+      // Evict + precache agar frame pertama aset bersih dan decode selesai
+      // sebelum timeline visual berjalan.
+      const riderAsset = AssetImage('assets/animations/motocheck_rider.webp');
+      await riderAsset.evict();
+      await precacheImage(riderAsset, context);
+      if (!mounted) return;
       unawaited(_startSirenFadeIn());
+      unawaited(_entryController.forward().orCancel.catchError((_) {}));
     }
+
     final results = await Future.wait<dynamic>([
       auth.checkSavedSession(),
-      Future<void>.delayed(Duration(milliseconds: disableAnimations ? 0 : 3100)),
+      Future<void>.delayed(
+        disableAnimations ? Duration.zero : _entryHoldDuration,
+      ),
     ]);
     final hasSession = results.first as bool;
     if (!mounted) return;
@@ -199,7 +226,8 @@ class _SplashScreenState extends State<SplashScreen>
     if (!disableAnimations) {
       await Future.wait<void>([
         _exitController.forward().orCancel.catchError((_) {}),
-        _stopSirenWithFadeOut(),
+        Future<void>.delayed(const Duration(milliseconds: 1400))
+            .then((_) => _stopSirenWithFadeOut()),
       ]);
       if (!mounted) return;
     }
@@ -223,14 +251,20 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    AppPresetPalette palette;
+    try {
+      palette = context.watch<ThemeProvider>().palette;
+    } catch (_) {
+      palette = AppTheme.paletteOf(AppThemePreset.emeraldPorcelain);
+    }
     final screenW = MediaQuery.sizeOf(context).width;
 
     return Scaffold(
       body: Container(
         decoration: BoxDecoration(
           gradient: isDark
-              ? AppColors.heroDarkGradient
-              : AppColors.heroLightGradient,
+              ? palette.heroDarkGradient
+              : palette.heroLightGradient,
         ),
         child: SafeArea(
           child: Center(
@@ -238,7 +272,12 @@ class _SplashScreenState extends State<SplashScreen>
               animation: Listenable.merge([_entryController, _exitController]),
               builder: (context, _) {
                 final riderOffsetX =
-                    (_riderSlide.value + _exitSlide.value) * screenW * 0.6;
+                    (_riderEnter.value + _exitSlide.value) * screenW * 0.65;
+                final outro = _exitFade.value.clamp(0.0, 1.0);
+                final brandAlpha = (_brandOpacity.value * outro).clamp(0.0, 1.0);
+                final mProg = _manifestProgress.value.clamp(0.0, 1.0);
+                final manifestAlpha = (mProg * outro).clamp(0.0, 1.0);
+
                 return Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -246,52 +285,65 @@ class _SplashScreenState extends State<SplashScreen>
                       offset: Offset(riderOffsetX, 0),
                       child: const AnimatedRiderIllustration(
                         width: 248,
-                        height: 176,
+                        height: 170,
                         onDarkGradient: true,
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
+                    // "MotoCheck" bounce left + centang hijau bergerak menggambar dirinya.
                     Opacity(
-                      opacity: (_titleOpacity.value * _exitFade.value)
-                          .clamp(0.0, 1.0),
+                      opacity: brandAlpha,
                       child: Transform.translate(
-                        offset: Offset(0, _titleSlide.value),
-                        child: ShaderMask(
-                          shaderCallback: (bounds) => const LinearGradient(
-                            colors: [
-                              Color(0xFFF8FAFC),
-                              Color(0xFFA7F3D0),
-                              Color(0xFF34D399),
-                            ],
-                          ).createShader(bounds),
-                          child: Text(
-                            'CekHelm',
-                            style: Theme.of(context)
-                                .textTheme
-                                .headlineMedium
-                                ?.copyWith(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -0.6,
-                                ),
-                          ),
+                        offset: Offset(_brandBounceX.value, 0),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Text(
+                              'MotoCheck',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .headlineLarge
+                                  ?.copyWith(
+                                    color: const Color(0xFFF8FAFC),
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.6,
+                                  ),
+                            ),
+                            const SizedBox(width: 6),
+                            CustomPaint(
+                              size: const Size(26, 22),
+                              painter: _AnimatedCheckPainter(
+                                progress: _checkDraw.value,
+                                color: const Color(0xFF10B981),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
+                    // "TRAFFIC SAFETY & ENFORCEMENT" efek manifest (tracking rapat + fade + scale).
                     Opacity(
-                      opacity: (_subtitleOpacity.value * _exitFade.value)
-                          .clamp(0.0, 1.0),
-                      child: Transform.translate(
-                        offset: Offset(0, _subtitleSlide.value),
-                        child: Text(
-                          'Pencatatan Kepatuhan Helm & Plat Nomor',
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodyMedium
-                              ?.copyWith(
-                                color: Colors.white.withValues(alpha: 0.82),
+                      opacity: manifestAlpha,
+                      child: Transform.scale(
+                        scale: 0.94 + 0.06 * mProg,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              'TRAFFIC SAFETY & ENFORCEMENT',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: const Color(0xFFF8FAFC)
+                                    .withValues(alpha: 0.88),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 4.8 - 3.2 * mProg,
                               ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -304,6 +356,42 @@ class _SplashScreenState extends State<SplashScreen>
       ),
     );
   }
+}
+
+class _AnimatedCheckPainter extends CustomPainter {
+  final double progress;
+  final Color color;
+
+  const _AnimatedCheckPainter({
+    required this.progress,
+    required this.color,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = progress.clamp(0.0, 1.0);
+    if (p <= 0.01) return;
+
+    final path = Path()
+      ..moveTo(size.width * 0.08, size.height * 0.54)
+      ..lineTo(size.width * 0.38, size.height * 0.86)
+      ..lineTo(size.width * 0.94, size.height * 0.14);
+
+    final metric = path.computeMetrics().first;
+    final drawPath = metric.extractPath(0, metric.length * p);
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4.2
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    canvas.drawPath(drawPath, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _AnimatedCheckPainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.color != color;
 }
 
 class ReleaseConfigMissingScreen extends StatelessWidget {
@@ -339,7 +427,7 @@ class ReleaseConfigMissingScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'Build rilis CekHelm memerlukan API_BASE_URL server HTTPS yang valid melalui --dart-define-from-file=dart_defines.release.json dan tidak boleh mengarah ke localhost.',
+                  'Build rilis MotoCheck memerlukan API_BASE_URL server HTTPS yang valid melalui --dart-define-from-file=dart_defines.release.json dan tidak boleh mengarah ke localhost.',
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: isDark

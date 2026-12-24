@@ -1,4 +1,4 @@
-package id.cekhelm.mobile
+package id.motocheck.mobile
 
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -10,7 +10,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.security.MessageDigest
 
 class MainActivity : FlutterActivity() {
-    private val oauthChannel = "id.cekhelm.mobile/oauth"
+    private val oauthChannel = "id.motocheck.mobile/oauth"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)

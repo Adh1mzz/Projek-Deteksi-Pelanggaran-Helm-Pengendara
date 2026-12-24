@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
@@ -10,6 +10,7 @@ import '../core/theme/app_theme.dart';
 import '../models/detection_model.dart';
 import '../providers/auth_provider.dart';
 import '../providers/detection_provider.dart';
+import '../providers/locale_provider.dart';
 import '../widgets/skeleton_card.dart';
 import '../widgets/tnkb_plate_card.dart';
 
@@ -289,10 +290,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final detection = context.watch<DetectionProvider>();
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final strings = AppStrings.of(context);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Riwayat Pemeriksaan'),
+        title: Text(strings.historyTitle),
         actions: [
           IconButton(
             onPressed: detection.history.isEmpty
@@ -304,7 +306,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text('Gagal mengekspor CSV: $e'),
+                            content: Text(
+                              strings.isEn
+                                  ? 'Failed to export CSV: $e'
+                                  : 'Gagal mengekspor CSV: $e',
+                            ),
                             backgroundColor: AppColors.violation,
                             behavior: SnackBarBehavior.floating,
                           ),
@@ -313,7 +319,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     }
                   },
             icon: const Icon(LucideIcons.download),
-            tooltip: 'Ekspor CSV',
+            tooltip: strings.isEn ? 'Export CSV' : 'Ekspor CSV',
           ),
         ],
       ),
@@ -328,7 +334,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 onChanged: _onSearchChanged,
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
-                  hintText: 'Cari plat nomor atau lokasi...',
+                  hintText: strings.searchPlateHint,
                   prefixIcon: const Icon(LucideIcons.search),
                   suffixIcon: _searchCtrl.text.isNotEmpty
                       ? IconButton(
@@ -352,19 +358,19 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 children: [
                   _FilterChipItem(
-                    label: 'Semua',
+                    label: strings.filterAll,
                     selected: detection.activeFilter == 'semua',
                     onTap: () => _reload(status: 'semua'),
                   ),
                   const SizedBox(width: 8),
                   _FilterChipItem(
-                    label: 'Patuh',
+                    label: strings.compliant,
                     selected: detection.activeFilter == 'patuh',
                     onTap: () => _reload(status: 'patuh'),
                   ),
                   const SizedBox(width: 8),
                   _FilterChipItem(
-                    label: 'Pelanggaran',
+                    label: strings.violations,
                     selected: detection.activeFilter == 'pelanggaran',
                     onTap: () => _reload(status: 'pelanggaran'),
                   ),
@@ -430,7 +436,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
                               ),
                               const SizedBox(height: 12),
                               Text(
-                                'Belum ada data riwayat',
+                                strings.isEn
+                                    ? 'No history records yet'
+                                    : 'Belum ada data riwayat',
                                 textAlign: TextAlign.center,
                                 style: theme.textTheme.titleSmall?.copyWith(
                                   fontWeight: FontWeight.w700,
@@ -438,7 +446,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Hasil pemeriksaan akan muncul otomatis di sini.',
+                                strings.isEn
+                                    ? 'Inspection results will appear here automatically.'
+                                    : 'Hasil pemeriksaan akan muncul otomatis di sini.',
                                 textAlign: TextAlign.center,
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: isDark

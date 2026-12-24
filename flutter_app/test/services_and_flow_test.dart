@@ -1,7 +1,7 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:helmet_plate_detector/core/constants/api_config.dart';
 import 'package:helmet_plate_detector/core/theme/app_theme.dart';
@@ -139,7 +139,7 @@ Map<String, dynamic> _sampleUserJson() => {
       'name': 'Petugas Uji',
       'nip': '19900101',
       'phone': '08123456789',
-      'email': 'petugas@cekhelm.id',
+      'email': 'petugas@motocheck.id',
       'role': 'Petugas Lapangan',
       'location': 'Pos Simpang Lima',
       'avatar_url': '',
@@ -175,7 +175,7 @@ void main() {
       final client = MockClient((req) async {
         expect(req.url.path, '/api/v1/auth/login');
         final body = jsonDecode(req.body) as Map<String, dynamic>;
-        expect(body['email'], 'petugas@cekhelm.id');
+        expect(body['email'], 'petugas@motocheck.id');
         return http.Response(
           jsonEncode({
             'access_token': 'acc-1',
@@ -188,12 +188,12 @@ void main() {
 
       final service = AuthService(client: client);
       final res = await service.login(
-        email: ' petugas@cekhelm.id ',
+        email: ' petugas@motocheck.id ',
         password: 'password123',
       );
       expect(res.accessToken, 'acc-1');
       expect(res.refreshToken, 'ref-1');
-      expect(res.user.email, 'petugas@cekhelm.id');
+      expect(res.user.email, 'petugas@motocheck.id');
     });
 
     test('login 401 melempar ApiException dengan pesan dari server', () async {
@@ -376,7 +376,7 @@ void main() {
       expect(
         ApiConfig.isBaseUrlMissingForRelease(
           releaseMode: true,
-          overrideBaseUrl: 'https://api.cekhelm.id',
+          overrideBaseUrl: 'https://api.motocheck.id',
         ),
         isFalse,
       );
@@ -449,12 +449,12 @@ void main() {
 
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Email').last,
-        'petugas@cekhelm.id',
+        'petugas@motocheck.id',
       );
       await tester.tap(find.text('Kirim Kode Reset'));
       await tester.pumpAndSettle();
 
-      expect(fakeAuth.requestedEmail, 'petugas@cekhelm.id');
+      expect(fakeAuth.requestedEmail, 'petugas@motocheck.id');
       expect(find.text('Masukkan Kode & Sandi Baru'), findsOneWidget);
 
       await tester.enterText(
@@ -614,7 +614,7 @@ void main() {
               'user': {
                 ..._sampleUserJson(),
                 'name': 'Administrator',
-                'email': 'admin@cekhelm.id',
+                'email': 'admin@motocheck.id',
                 'role': 'Administrator',
               },
             }),

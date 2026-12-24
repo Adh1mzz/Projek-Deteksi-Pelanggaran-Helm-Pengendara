@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -67,8 +67,8 @@ class _RemoteAuthConfig {
 }
 
 class AuthService {
-  static const MethodChannel _oauthChannel = MethodChannel('id.cekhelm.mobile/oauth');
-  static const String _androidPackageName = 'id.cekhelm.mobile';
+  static const MethodChannel _oauthChannel = MethodChannel('id.motocheck.mobile/oauth');
+  static const String _androidPackageName = 'id.motocheck.mobile';
   final http.Client _client;
   GoogleSignIn? _googleSignInInstance;
   String? _activeGoogleClientId;

@@ -10,7 +10,7 @@ class ApiConfig {
   ApiConfig._();
 
   /// URL backend produksi default agar build APK otomatis (tanpa --dart-define)
-  /// tetap langsung terhubung ke server HTTPS CekHelm.
+  /// tetap langsung terhubung ke server HTTPS MotoCheck.
   static const String defaultProdBaseUrl = 'https://penilangan.ilhams.my.id';
 
   static const String _envBaseUrl = String.fromEnvironment(

@@ -1,6 +1,6 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
@@ -26,7 +26,7 @@ class UpdateCheckerService {
       'https://api.github.com/repos/Adh1mzz/Projek-Deteksi-Pelanggaran-Helm-Pengendara/releases/latest';
   static const String fallbackReleasesPageUrl =
       'https://github.com/Adh1mzz/Projek-Deteksi-Pelanggaran-Helm-Pengendara/releases/latest';
-  static const MethodChannel _nativeChannel = MethodChannel('id.cekhelm.mobile/oauth');
+  static const MethodChannel _nativeChannel = MethodChannel('id.motocheck.mobile/oauth');
 
   static bool _checkedThisSession = false;
 
@@ -171,7 +171,7 @@ class UpdateCheckerService {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Versi baru CekHelm (${info.tagName}) sudah tersedia. '
+              'Versi baru MotoCheck (${info.tagName}) sudah tersedia. '
               'Versi terpasang saat ini: v${info.currentVersion}.',
             ),
             if (info.releaseNotes.isNotEmpty) ...[

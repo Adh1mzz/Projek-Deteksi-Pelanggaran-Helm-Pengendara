@@ -1,7 +1,7 @@
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart'
     show Clipboard, ClipboardData, SystemUiOverlayStyle;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 
 import '../core/theme/app_theme.dart';
 import '../providers/auth_provider.dart';
+import '../providers/theme_provider.dart';
 import '../widgets/animated_rider_illustration.dart';
 import 'main_navigation_screen.dart';
 import 'register_screen.dart';
@@ -429,6 +430,12 @@ class _LoginScreenState extends State<LoginScreen>
     final auth = context.watch<AuthProvider>();
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    AppPresetPalette palette;
+    try {
+      palette = context.watch<ThemeProvider>().palette;
+    } catch (_) {
+      palette = AppTheme.paletteOf(AppThemePreset.emeraldPorcelain);
+    }
     final showAppleButton = !kIsWeb && Platform.isIOS;
     final headerHeight = (MediaQuery.sizeOf(context).height * 0.30).clamp(190.0, 260.0);
     final topPad = MediaQuery.paddingOf(context).top;
@@ -442,14 +449,14 @@ class _LoginScreenState extends State<LoginScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Header Gradien Melengkung dengan Logo & Ilustrasi Pengendara Lottie
+              // Header gradien sinkron palet tema aktif + wordmark PNG MotoCheck + ilustrasi WebP
               Container(
                 height: headerHeight + topPad,
-                padding: EdgeInsets.fromLTRB(22, topPad + 12, 12, 16),
+                padding: EdgeInsets.fromLTRB(20, topPad + 12, 12, 16),
                 decoration: BoxDecoration(
                   gradient: isDark
-                      ? AppColors.heroDarkGradient
-                      : AppColors.heroLightGradient,
+                      ? palette.heroDarkGradient
+                      : palette.heroLightGradient,
                   borderRadius: const BorderRadius.vertical(
                     bottom: Radius.circular(28),
                   ),
@@ -459,42 +466,26 @@ class _LoginScreenState extends State<LoginScreen>
                   children: [
                     Expanded(
                       flex: 5,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Image.asset(
-                            'assets/icons/logo-helm3.png',
-                            width: 64,
-                            height: 64,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FadeTransition(
+                          opacity: _formFade,
+                          child: Image.asset(
+                            'assets/icons/MotoCheck-Text.png',
+                            width: 176,
                             fit: BoxFit.contain,
-                          ),
-                          const SizedBox(height: 10),
-                          ShaderMask(
-                            shaderCallback: (bounds) => const LinearGradient(
-                              colors: [
-                                Color(0xFFF8FAFC),
-                                Color(0xFFA7F3D0),
-                                Color(0xFF34D399),
-                              ],
-                            ).createShader(bounds),
-                            child: Text(
-                              'CekHelm',
-                              style: theme.textTheme.headlineSmall?.copyWith(
+                            filterQuality: FilterQuality.medium,
+                            semanticLabel: 'MotoCheck Traffic Safety & Enforcement',
+                            errorBuilder: (_, _, _) => const Text(
+                              'MotoCheck',
+                              style: TextStyle(
                                 color: Colors.white,
+                                fontSize: 26,
                                 fontWeight: FontWeight.w800,
-                                letterSpacing: -0.5,
                               ),
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Deteksi helm & plat nomor',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: Colors.white.withValues(alpha: 0.84),
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                     Expanded(

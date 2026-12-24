@@ -36,7 +36,7 @@ gradle.taskGraph.whenReady {
 }
 
 android {
-    namespace = "id.cekhelm.mobile"
+    namespace = "id.motocheck.mobile"
     compileSdk = maxOf(flutter.compileSdkVersion, 35)
     ndkVersion = flutter.ndkVersion
 
@@ -46,7 +46,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "id.cekhelm.mobile"
+        applicationId = "id.motocheck.mobile"
         minSdk = 23
         targetSdk = maxOf(flutter.targetSdkVersion, 35)
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
