@@ -1,0 +1,28 @@
+path: .
+train: train/images
+val: valid/images
+test: test/images
+
+nc: 6
+names:
+  0: rider
+  1: with_helmet
+  2: without_helmet
+  3: number_plate
+  4: motorcycle
+  5: spion
+
+# Sumber: zulfikar-hidayat/helm-detection-1oatw (CC BY 4.0)
+# Label sudah di-remap ke skema kanonik 6 kelas MotoCheck:
+#   0 -> rider (tidak tersedia di dataset ini)
+#   1 -> with_helmet
+#   2 -> without_helmet
+#   3 -> number_plate
+#   4 -> motorcycle
+#   5 -> spion (belum tersedia di dataset ini)
+roboflow:
+  workspace: zulfikar-hidayat
+  project: helm-detection-1oatw
+  version: 1
+  license: CC BY 4.0
+  url: https://universe.roboflow.com/zulfikar-hidayat/helm-detection-1oatw/dataset/1

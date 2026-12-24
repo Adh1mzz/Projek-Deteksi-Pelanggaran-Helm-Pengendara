@@ -1,4 +1,4 @@
-"""Router integrasi Bot Telegram: pembuatan kode tautan 6 digit, penautan chat_id, dan sesi akun."""
+﻿"""Router integrasi Bot Telegram: pembuatan kode tautan 6 digit, penautan chat_id, dan sesi akun."""
 
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -78,7 +78,7 @@ def link_telegram_chat(payload: TelegramLinkRequest) -> TelegramLinkSessionRespo
 def unlink_telegram_current_user(
     current_user: Dict[str, Any] = Depends(get_current_user),
 ) -> Dict[str, Any]:
-    """Putuskan tautan Telegram dari akun CekHelm milik pengguna yang sedang login."""
+    """Putuskan tautan Telegram dari akun MotoCheck milik pengguna yang sedang login."""
     removed = unlink_telegram_by_user_id(current_user["id"])
     return {"status": "unlinked", "removed": removed}
 
@@ -101,7 +101,7 @@ def get_linked_telegram_user(chat_id: str) -> TelegramLinkSessionResponse:
     if not row:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Akun Telegram belum ditautkan ke akun CekHelm.",
+            detail="Akun Telegram belum ditautkan ke akun MotoCheck.",
         )
 
     access_token = create_access_token(row["id"], row["email"])

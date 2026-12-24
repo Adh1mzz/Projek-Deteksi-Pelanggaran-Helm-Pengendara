@@ -2,8 +2,9 @@
 
 import logging
 import math
+from importlib import import_module
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import cv2
 import numpy as np
@@ -17,8 +18,8 @@ logger = logging.getLogger(__name__)
 
 
 def resolve_inference_imgsz() -> int:
-    """Baca imgsz dari metadata args.yaml training terbaru bila ada, jika tidak pakai settings."""
-    runs_dir = BACKEND_DIR.parent / "training" / "runs"
+    """Baca imgsz dari metadata args.yaml Helm Detection.v1i.yolov11 terbaru bila ada, jika tidak pakai settings."""
+    runs_dir = BACKEND_DIR.parent / "Helm Detection.v1i.yolov11" / "runs_motocheck"
     if runs_dir.exists():
         args_files = sorted(
             runs_dir.glob("*/args.yaml"),
@@ -294,7 +295,7 @@ def detect_rearview_mirrors(
         rb = rider.bbox
         rw = rb.x2 - rb.x1
         rh = rb.y2 - rb.y1
-        if rw < 45 or rh < 60:
+        if rw < 50 or rh < 65:
             continue
 
         # Area zona setang kiri & kanan pengendara
@@ -312,7 +313,7 @@ def detect_rearview_mirrors(
             roi = img_bgr[y1:y2, zx1:zx2]
             gray = clahe.apply(cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY))
             bg_med = float(np.median(gray))
-            if bg_med < 45.0:
+            if bg_med < 60.0:
                 continue
             dark_thresh = max(25, int(bg_med * 0.58))
             _, mask = cv2.threshold(gray, dark_thresh, 255, cv2.THRESH_BINARY_INV)
@@ -367,7 +368,7 @@ class HelmetPlateDetector:
 
     def __init__(self, ocr_service: PlateOCRService) -> None:
         self.ocr_service = ocr_service
-        self._model = None
+        self._model: Optional[Any] = None
         self.model_source: str = "unloaded"
         self.inference_imgsz: int = resolve_inference_imgsz()
         self.last_ocr_meta: Dict[int, Dict[str, object]] = {}
@@ -375,11 +376,11 @@ class HelmetPlateDetector:
     def load(self) -> None:
         if self._model is not None:
             return
-        from ultralytics import YOLO
+        yolo_class = import_module("ultralytics").YOLO
 
         custom_path = Path(settings.model_path)
         if custom_path.exists():
-            self._model = YOLO(str(custom_path))
+            self._model = yolo_class(str(custom_path))
             self.model_source = str(custom_path)
         else:
             logger.warning(
@@ -388,7 +389,7 @@ class HelmetPlateDetector:
                 custom_path,
                 settings.fallback_model,
             )
-            self._model = YOLO(settings.fallback_model)
+            self._model = yolo_class(settings.fallback_model)
             self.model_source = f"fallback:{settings.fallback_model}"
 
     @property
@@ -402,6 +403,8 @@ class HelmetPlateDetector:
     def detect(self, image_bytes: bytes) -> Tuple[List[DetectionItem], List[str], str]:
         """Jalankan deteksi objek + penyaringan konflik + OCR, kembalikan (detections, plate_numbers, helmet_status)."""
         self.load()
+        if self._model is None:
+            raise RuntimeError("Model YOLO belum berhasil dimuat.")
         np_arr = np.frombuffer(image_bytes, np.uint8)
         img_bgr = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
         if img_bgr is None:

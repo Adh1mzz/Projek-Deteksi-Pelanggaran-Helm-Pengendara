@@ -1,54 +1,157 @@
-# Laporan Audit Kelayakan APK — CekHelm (`docs/APK_READINESS_REPORT.md`)
+# Laporan Kesiapan APK MotoCheck
 
-Audit kelayakan aplikasi Flutter (`flutter_app/`) untuk membangun berkas rilis Android APK (`CekHelm-v1.0.0.apk`).
+Laporan ini membedakan pemeriksaan yang benar-benar tervalidasi dari item yang masih memerlukan build/perangkat Android.
 
----
+## Ringkasan
 
-## Ringkasan Status per Kategori
+| Area | Status | Bukti |
+|---|---|---|
+| Identitas MotoCheck | **Diperbarui** | Label Android dan package aplikasi telah dialihkan ke MotoCheck; package Kotlin saat ini `id.motocheck.mobile`. |
+| Dataset/model | **Terdata** | Dataset 6 kelas berisi 3.660 train, 346 valid, dan 171 test. Model terlatih tersedia pada `runs_motocheck/yolo11s_6cls/weights/best.pt`. |
+| Script evaluasi YOLO/OCR | **Sebagian lulus** | CLI dan default bobot diperbarui. Proses YOLO CPU belum selesai dalam batas waktu; OCR template dibuat tetapi ground-truth plat belum dilabeli. |
+| Android resources | **Tervalidasi parsial** | XML resources dapat diparse dan resource PNG tersedia; proses Gradle belum dapat dijalankan karena Java/JAVA_HOME tidak tersedia pada terminal pemeriksaan. |
+| Flutter analyze/build | **Belum tervalidasi lengkap** | Pemeriksaan proses sebelumnya tidak selesai dalam batas tunggu; belum ada bukti build APK final dari sesi ini. |
+| APK release | **BLOCKED** | Belum ada bukti APK release terbit dan tersign dari pemeriksaan ini. |
 
-| No | Kategori | Status | Ringkasan Bukti / Catatan |
-|---|---|---|---|
-| 1 | **Toolchain & Lingkungan Build** | **FAIL (Blocker Android SDK)** | Flutter `3.47.6`, Dart `3.13.5`, Chrome `158.0.8127.108`, OpenJDK `25.0.4` (JBR Android Studio) tersedia; **Android SDK (`ANDROID_HOME`) TIDAK terpasang** pada mesin ini (`[X] Android toolchain - Unable to locate Android SDK`). |
-| 2 | **Analisis Statis & Pengujian** | **PASS** | `flutter pub get` berhasil (`flutter_launcher_icons 0.14.4` aktif), `flutter analyze --no-pub` **0 error, 0 warning, 0 info**, `flutter test --no-pub` **15/15 PASSED** (termasuk mock `AuthService`, `DetectionService`, `DetectionProvider`, `HistoryScreen`, `PlateRegionHelper`, 2-step reset sandi, dan `ApiConfig` release guard). |
-| 3 | **Konfigurasi Android (`Gradle` & `Manifest`)** | **PASS** | `applicationId` & `namespace` seragam `id.cekhelm.mobile`, `MainActivity.kt` dipindahkan ke `id/cekhelm/mobile/`, `minSdk 23`, `targetSdk`/`compileSdk >= 35`, `versionName 1.0.0`, `versionCode 1`, izin terbatas (`INTERNET`, `CAMERA`, `READ_MEDIA_IMAGES`, `READ_EXTERNAL_STORAGE` `maxSdkVersion="32"`), label `CekHelm`, ikon & splash `#1E3A8A` terpasang. |
-| 4 | **Keamanan Jaringan & Signing Release** | **PASS** | `usesCleartextTraffic="true"` dipindahkan khusus ke `src/debug/AndroidManifest.xml`; release keystore (`cekhelm-release.jks`) dan `key.properties` dibuat & di-ignore git; `build.gradle.kts` gagal eksplisit jika `key.properties` hilang pada task release; `dart_defines.example.json` tersedia dan `SplashScreen` memblokir `API_BASE_URL` kosong pada `kReleaseMode`. |
-| 5 | **Build APK Uji (`--debug` & `--release`)** | **FAIL (Blocker Android SDK)** | `flutter build apk --debug` gagal dengan `[!] No Android SDK found. Try setting the ANDROID_HOME environment variable.` Build release belum dapat dijalankan di mesin ini sampai Android SDK + platform `35` terpasang dan `API_BASE_URL` HTTPS publik diisi. |
-| 6 | **Uji Fungsional Perangkat / Emulator** | **TIDAK DAPAT DIUJI OTOMATIS** | Tidak tersedia Android SDK/emulator maupun perangkat Android fisik terhubung; alur splash -> login -> daftar -> deteksi gambar uji -> riwayat -> ubah/hapus/CSV -> profil -> dialog izin kamera memerlukan verifikasi manual pada perangkat setelah APK selesai dibangun. |
+## Dataset dan Model
 
----
+Lokasi dataset:
 
-## Detail Temuan Teknis
+```text
+Helm Detection.v1i.yolov11/
+├── data.yaml
+├── train/images
+├── train/labels
+├── valid/images
+├── valid/labels
+├── test/images
+└── test/labels
+```
 
-### 1. Toolchain & Sertifikat Keystore Release (Publik)
-- **Flutter SDK**: `3.47.6` (stable), **Dart**: `3.13.5`
-- **JDK (Android Studio JBR)**: OpenJDK `25.0.4` (`keytool.exe` tersedia)
-- **Android SDK**: Tidak terpasang (`flutter doctor -v` melaporkan `[X] Android toolchain`)
-- **Keystore Release**: `flutter_app/android/app/cekhelm-release.jks` (di-ignore git via `*.jks`)
-  - **Alias**: `cekhelm`
-  - **Owner / Issuer**: `CN=CekHelm, O=CekHelm, C=ID`
-  - **SHA-1**: `30:6D:AC:78:B9:17:A5:2A:9C:BB:FD:6D:78:03:D6:70:61:26:B4:26`
-  - **SHA-256**: `4B:2C:E1:1D:39:98:CD:DD:51:E9:6D:44:5F:CA:49:CF:59:EF:4C:CA:EF:0B:95:1D:8D:AE:C2:90:AB:40:5B:F6`
+Jumlah pasangan gambar/label:
 
-> **Catatan Penting**: Gunakan nilai **SHA-1** di atas (serta SHA-1 debug lokal dari `./gradlew signingReport`) saat membuat **OAuth 2.0 Client ID tipe Android** untuk package `id.cekhelm.mobile` di Google Cloud Console.
+| Split | Gambar | Label |
+|---|---:|---:|
+| Train | 3.660 | 3.660 |
+| Valid | 346 | 346 |
+| Test | 171 | 171 |
 
-### 2. Perbaikan yang Sudah Diterapkan pada Fase 5.2
-1. **Release Signing**: `build.gradle.kts` kini membaca `flutter_app/android/key.properties` untuk `signingConfigs.release` dan melempar `GradleException` apabila task *Release* dijalankan tanpa `key.properties` atau file keystore (tidak lagi fallback ke debug key).
-2. **Namespace & Paket Kotlin**: `namespace` diubah dari `com.example.helmet_plate_detector` menjadi `id.cekhelm.mobile` agar seragam dengan `applicationId`; `MainActivity.kt` dipindahkan ke `android/app/src/main/kotlin/id/cekhelm/mobile/MainActivity.kt`.
-3. **Keamanan Lalu Lintas Jaringan**: `android:usesCleartextTraffic="true"` dihapus dari `src/main/AndroidManifest.xml` dan diletakkan hanya pada `src/debug/AndroidManifest.xml`.
-4. **Konfigurasi Build & Startup Guard**: Ditambahkan `flutter_app/dart_defines.example.json` (`API_BASE_URL`, `GOOGLE_WEB_CLIENT_ID`). `ApiConfig.isReleaseBaseUrlMissing` dan `ReleaseConfigMissingScreen` di `splash_screen.dart` mencegah build rilis (`kReleaseMode`) fallback ke `127.0.0.1` atau placeholder `ISI_URL_BACKEND_PUBLIK`.
-5. **Ikon Peluncur & Splash Native**: Ikon PNG `1024x1024` (`assets/icons/app_icon.png`) diturunkan dari `assets/icons/helmet.svg` pada latar tema `#1E3A8A`; `flutter_launcher_icons` menghasilkan seluruh `mipmap-*` dan ikon adaptif; `launch_background.xml` (`drawable` & `drawable-v21`) disesuaikan ke `#1E3A8A`.
-6. **Penanganan Jaringan & Retry UI**: `AuthService`, `DetectionService`, dan `ProfileService` menangkap `SocketException`, `http.ClientException`, dan `TimeoutException` dengan pesan Bahasa Indonesia; `HomeScreen` dan `HistoryScreen` menampilkan kartu error beserta tombol `Coba lagi`.
-7. **Panduan Google Sign-In**: `GOOGLE_LOGIN_SETUP.md` diperbarui agar menandai Android OAuth Client ID + SHA-1 sebagai **wajib** untuk APK Android (menghindari `ApiException: 10`), beserta catatan status consent screen *Testing*.
+Model utama:
 
-### 3. Perintah Build Rilis (Setelah Blocker Teratasi)
-Setelah **Android SDK** terpasang (`flutter doctor` Android hijau) dan URL backend HTTPS publik siap:
+```text
+Helm Detection.v1i.yolov11/runs_motocheck/yolo11s_6cls/weights/best.pt
+```
+
+Fallback backend yang dikonfigurasi:
+
+```text
+backend/yolo11s.pt
+```
+
+Metadata training tersimpan pada `runs_motocheck/yolo11s_6cls/args.yaml` dan mencatat:
+
+- model: `yolo11s.pt`
+- epoch: 50 dikonfigurasi
+- batch: 16
+- imgsz: 640
+- deterministic: true
+- hasil run: 46 baris epoch tercatat pada `results.csv`
+
+Nilai run training epoch 46:
+
+| Precision | Recall | mAP50 | mAP50-95 |
+|---:|---:|---:|---:|
+| 0.79115 | 0.81126 | 0.80091 | 0.53577 |
+
+Ini hanya metrik run training tersimpan. Bukan metrik evaluasi independen final pada split test.
+
+## Evaluasi YOLO
+
+Script `Helm Detection.v1i.yolov11/evaluate.py` sudah mengarah ke `best.pt` baru sebagai default.
+
+Perintah:
+
+```bash
+cd "Helm Detection.v1i.yolov11"
+python evaluate.py --data data.yaml --weights "runs_motocheck/yolo11s_6cls/weights/best.pt" --imgsz 640 --out-dir runs/motocheck_evaluate
+```
+
+Status sesi ini:
+
+- Script dapat dimulai dan memuat model YOLO11s.
+- Dataset valid dapat dipindai.
+- Evaluasi CPU pada mesin Celeron tidak selesai dalam batas waktu dan dihentikan sebelum tabel ringkasan final.
+- Karena itu, tidak ada Precision/Recall/mAP final independen yang boleh dinyatakan sebagai hasil sah pada laporan ini.
+
+Untuk laporan final, jalankan pada mesin dengan CPU/GPU memadai dan simpan tabel serta artefak output sebelum menandai evaluasi PASS.
+
+## Evaluasi OCR
+
+Script `evaluate_ocr.py` juga sudah mengarah ke model baru. Template `ocr_labels.csv` telah dibuat untuk 171 gambar test.
+
+Status:
+
+- Ground-truth `plate_ground_truth` masih kosong.
+- Exact Match dan CER belum dapat dihitung.
+- Script berjalan dan memberi pesan yang tepat bahwa label ground-truth harus diisi.
+
+Jangan melaporkan akurasi OCR hingga CSV memiliki ground-truth yang tervalidasi untuk subset yang cukup.
+
+## Android Resources dan Identitas
+
+Pemeriksaan resource yang telah dilakukan:
+
+- Semua XML Android resource dapat diparse sebagai XML.
+- VS Code Problems tidak melaporkan error pada folder resource saat pemeriksaan.
+- `mipmap-*` dan drawable foreground telah diregenerate dari aset MotoCheck.
+- Splash/launcher XML telah diarahkan ke aset baru.
+- Android Manifest memakai label MotoCheck.
+
+Belum tervalidasi:
+
+- `:app:processDebugResources` Gradle gagal mencapai Android toolchain karena `JAVA_HOME/java` tidak tersedia pada terminal pemeriksaan.
+- Signing release dan sertifikat APK final belum diverifikasi.
+- Perangkat/emulator belum terbukti menjalankan aplikasi.
+
+## Status Build APK
+
+Status saat ini: **BLOCKED**, bukan PASS.
+
+Blokir yang perlu ditutup:
+
+1. Sediakan JDK dan set `JAVA_HOME`.
+2. Sediakan Android SDK/Platform Tools yang dikenali Flutter.
+3. Pastikan `flutter pub get` dan `flutter analyze` selesai.
+4. Siapkan URL backend HTTPS release dan signing `key.properties`.
+5. Jalankan debug dan release build.
+6. Verifikasi package, label, minimum SDK, dan sertifikat APK.
+
+Contoh build setelah environment tersedia:
+
 ```bash
 cd flutter_app
-cp dart_defines.example.json dart_defines.release.json
-# Edit dart_defines.release.json: isi API_BASE_URL (HTTPS) dan GOOGLE_WEB_CLIENT_ID
-flutter clean && flutter pub get
+flutter clean
+flutter pub get
 flutter build apk --release --dart-define-from-file=dart_defines.release.json
 ```
-Verifikasi pasca-build:
-- `apksigner verify --verbose --print-certs build/app/outputs/flutter-apk/app-release.apk` -> pastikan sertifikat SHA-256 cocok dengan keystore release (`4B:2C:E1:...`).
-- `aapt dump badging build/app/outputs/flutter-apk/app-release.apk` -> pastikan package `id.cekhelm.mobile`, `versionName='1.0.0'`, `minSdkVersion:'23'`.
+
+Verifikasi paket/sertifikat setelah APK ada:
+
+```bash
+aapt dump badging build/app/outputs/flutter-apk/app-release.apk
+apksigner verify --verbose --print-certs build/app/outputs/flutter-apk/app-release.apk
+```
+
+## Checklist Perangkat
+
+- [ ] Splash dan ikon launcher MotoCheck muncul dengan benar.
+- [ ] Login dan sesi tersimpan.
+- [ ] Deteksi foto menghasilkan bbox dan status helm.
+- [ ] OCR plat dan koreksi manual berfungsi.
+- [ ] Riwayat dan ekspor CSV berfungsi.
+- [ ] Backend HTTPS rilis dapat dijangkau.
+- [ ] APK terpasang dan dibuka pada Android fisik/emulator.
+
+## Kesimpulan
+
+Perubahan identitas MotoCheck, dataset 6 kelas, model baru, dan script evaluasi dasar sudah diterapkan pada repository. Status kelayakan APK masih **BELUM final** sampai toolchain Android tersedia, Flutter build selesai, evaluasi model independen menghasilkan metrik, OCR memiliki ground-truth, dan APK release diverifikasi pada perangkat.

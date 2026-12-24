@@ -40,7 +40,7 @@ def build_bot_commands() -> List[BotCommand]:
         BotCommand("deteksi", "Kirim foto untuk deteksi helm, plat & spion"),
         BotCommand("riwayat", "Lihat 5 riwayat pemeriksaan terakhir"),
         BotCommand("profil", "Lihat profil & status verifikasi akun"),
-        BotCommand("bantuan", "Panduan penggunaan bot CekHelm"),
+        BotCommand("bantuan", "Panduan penggunaan bot MotoCheck"),
     ]
 
 
@@ -61,7 +61,7 @@ def build_main_menu_keyboard(
             styled_button("🕘 Riwayat Saya", callback_data="menu:history", style="primary"),
         ],
         [
-            styled_button("📱 Buka Aplikasi CekHelm", url=app_download_url, style="success"),
+            styled_button("📱 Buka Aplikasi MotoCheck", url=app_download_url, style="success"),
             link_btn,
         ],
         [

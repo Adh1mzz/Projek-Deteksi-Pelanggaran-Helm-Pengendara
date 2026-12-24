@@ -7,16 +7,20 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 # Dependensi sistem minimum untuk OpenCV & gambar
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update \
+    && apt-get upgrade -y \
+    && apt-get install -y --no-install-recommends \
     libgl1 \
     libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY backend/requirements.txt /app/backend/requirements.txt
-RUN pip install --upgrade pip && pip install -r /app/backend/requirements.txt
+RUN python -m pip install --upgrade --no-cache-dir pip setuptools wheel \
+    && python -m pip install --no-cache-dir -r /app/backend/requirements.txt
 
 COPY backend/app /app/backend/app
-COPY training/weights /app/training/weights
+COPY backend/yolo11s.pt /app/backend/yolo11s.pt
+COPY ["Helm Detection.v1i.yolov11/runs_motocheck/yolo11s_6cls/weights/best.pt", "/app/Helm Detection.v1i.yolov11/runs_motocheck/yolo11s_6cls/weights/best.pt"]
 
 RUN groupadd --gid 10001 appuser \
     && useradd --uid 10001 --gid appuser --create-home --shell /bin/bash appuser \

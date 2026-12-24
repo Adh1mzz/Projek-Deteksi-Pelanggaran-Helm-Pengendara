@@ -8,7 +8,7 @@ from typing import Any, Dict, Optional
 
 import httpx
 from dotenv import load_dotenv
-from telegram import MenuButtonCommands, Update
+from telegram import MenuButtonCommands, Message, Update
 from telegram.error import BadRequest
 from telegram.ext import (
     Application,
@@ -49,7 +49,7 @@ BACKEND_API_KEY = os.getenv("BACKEND_API_KEY", "").strip()
 REQUEST_TIMEOUT = float(os.getenv("REQUEST_TIMEOUT_SECONDS", "30"))
 APP_DOWNLOAD_URL = os.getenv(
     "APP_DOWNLOAD_URL",
-    "https://github.com/charape/Projek-Deteksi-Pelanggaran-Helm-Pengendara/releases",
+    "https://github.com/Adh1mzz/Projek-Deteksi-Pelanggaran-Helm-Pengendara/releases",
 ).strip()
 
 CHAT_SETTINGS: Dict[int, Dict[str, Any]] = {}
@@ -81,7 +81,7 @@ def _main_menu_text(is_linked: bool = False, user_name: str = "") -> str:
         else ("Status Akun: <b>✅ Terverifikasi</b>" if is_linked else "Status Akun: <i>Belum ditautkan</i>")
     )
     return (
-        "<blockquote><b>🛡️ CEKHELM BOT — ANALISIS PELANGGARAN LALU LINTAS</b>\n"
+        "<blockquote><b>🛡️ MOTOCHECK BOT — ANALISIS PELANGGARAN LALU LINTAS</b>\n"
         f"{status_line}</blockquote>\n\n"
         "Pilih layanan melalui tombol berwarna di bawah ini, atau langsung kirimkan "
         "<b>foto pengendara sepeda motor</b> untuk menganalisis helm, jumlah pengendara, "
@@ -91,10 +91,10 @@ def _main_menu_text(is_linked: bool = False, user_name: str = "") -> str:
 
 def _help_text() -> str:
     return (
-        "<blockquote><b>ℹ️ PANDUAN PENGGUNAAN CEKHELM BOT</b>\n"
+        "<blockquote><b>ℹ️ PANDUAN PENGGUNAAN MOTOCHECK BOT</b>\n"
         "1. Tekan <b>📷 Deteksi Foto</b> lalu kirimkan foto pengendara motor.\n"
         "2. Hasil menampilkan hitungan akurat <b>pengendara, boncengan, helm, plat nomor, dan spion</b>.\n"
-        "3. Tautkan akun lewat <b>Profil → Hubungkan Telegram</b> di aplikasi CekHelm "
+        "3. Tautkan akun lewat <b>Profil → Hubungkan Telegram</b> di aplikasi MotoCheck "
         "(1 klik tautan langsung atau <code>/hubungkan KODE</code>).</blockquote>\n\n"
         "<blockquote expandable><b>⚡ Daftar Perintah Cepat</b>\n"
         "• <code>/start</code> atau <code>/menu</code> — Tampilkan menu utama\n"
@@ -108,8 +108,8 @@ def _help_text() -> str:
 
 def _link_instruction_text() -> str:
     return (
-        "<blockquote><b>🔗 HUBUNGKAN &amp; VERIFIKASI AKUN CEKHELM</b>\n"
-        "1. Buka aplikasi <b>CekHelm</b> di HP/Web lalu masuk ke akun Anda.\n"
+        "<blockquote><b>🔗 HUBUNGKAN &amp; VERIFIKASI AKUN MOTOCHECK</b>\n"
+        "1. Buka aplikasi <b>MotoCheck</b> di HP/Web lalu masuk ke akun Anda.\n"
         "2. Buka tab <b>Profil → Hubungkan Telegram</b>.\n"
         "3. Ketuk <b>Buka &amp; Verifikasi di Telegram</b> (otomatis 1 klik), <i>atau</i> salin kode OTP 6 digit dan kirim:\n"
         "<code>/hubungkan 482910</code></blockquote>\n\n"
@@ -124,13 +124,13 @@ def _main_menu_rich_html(is_linked: bool = False, user_name: str = "") -> str:
         else ("<b>✅ Terverifikasi</b>" if is_linked else "<i>Belum ditautkan</i>")
     )
     return (
-        "<p><b>🛡️ CEKHELM BOT — ANALISIS PELANGGARAN LALU LINTAS</b></p>"
+        "<p><b>🛡️ MOTOCHECK BOT — ANALISIS PELANGGARAN LALU LINTAS</b></p>"
         "<table bordered>"
         "<tr><th>LAYANAN</th><th>FUNGSI &amp; AKSES</th></tr>"
         f"<tr><td><b>Status Akun</b></td><td>{status_cell}</td></tr>"
         "<tr><td><b>📷 Deteksi Foto</b></td><td>Analisis helm, jumlah pengendara, boncengan, plat nomor &amp; spion</td></tr>"
         "<tr><td><b>🕘 Riwayat &amp; Stats</b></td><td>Lihat 5 pemeriksaan terakhir &amp; ringkasan kepatuhan harian</td></tr>"
-        "<tr><td><b>📱 Aplikasi &amp; Tautan</b></td><td>Sinkron otomatis dengan aplikasi CekHelm Android/Web</td></tr>"
+        "<tr><td><b>📱 Aplikasi &amp; Tautan</b></td><td>Sinkron otomatis dengan aplikasi MotoCheck Android/Web</td></tr>"
         "</table>"
         "<p>Pilih layanan melalui tombol berwarna di bawah, atau kirim langsung <b>foto pengendara sepeda motor</b> untuk diperiksa.</p>"
     )
@@ -138,7 +138,7 @@ def _main_menu_rich_html(is_linked: bool = False, user_name: str = "") -> str:
 
 def _help_rich_html() -> str:
     return (
-        "<p><b>ℹ️ PANDUAN &amp; PERINTAH CEKHELM BOT</b></p>"
+        "<p><b>ℹ️ PANDUAN &amp; PERINTAH MOTOCHECK BOT</b></p>"
         "<table bordered>"
         "<tr><th>PERINTAH</th><th>KEGUNAAN</th></tr>"
         "<tr><td><b>/start</b> / <b>/menu</b></td><td>Tampilkan menu utama tombol berwarna</td></tr>"
@@ -154,10 +154,10 @@ def _help_rich_html() -> str:
 
 def _link_instruction_rich_html() -> str:
     return (
-        "<p><b>🔗 HUBUNGKAN &amp; VERIFIKASI AKUN CEKHELM</b></p>"
+        "<p><b>🔗 HUBUNGKAN &amp; VERIFIKASI AKUN MOTOCHECK</b></p>"
         "<table bordered>"
         "<tr><th>LANGKAH</th><th>PANDUAN</th></tr>"
-        "<tr><td><b>1. Buka Aplikasi</b></td><td>Masuk ke aplikasi <b>CekHelm</b> di HP atau Web</td></tr>"
+        "<tr><td><b>1. Buka Aplikasi</b></td><td>Masuk ke aplikasi <b>MotoCheck</b> di HP atau Web</td></tr>"
         "<tr><td><b>2. Menu Profil</b></td><td>Buka tab <b>Profil</b> lalu ketuk <b>Hubungkan Telegram</b></td></tr>"
         "<tr><td><b>3. Verifikasi Cepat</b></td><td>Ketuk <b>Buka Bot Telegram</b> untuk tautan 1-klik, atau kirim <code>/hubungkan KODE</code> (contoh: <code>/hubungkan 482910</code>)</td></tr>"
         "</table>"
@@ -241,6 +241,7 @@ async def _send_or_edit(
             logger.warning("Fallback dari Rich API (send): %s", err_new)
 
     if update.callback_query and update.callback_query.message:
+        cb_msg = update.callback_query.message
         try:
             await update.callback_query.edit_message_text(
                 text=text,
@@ -250,11 +251,12 @@ async def _send_or_edit(
         except BadRequest as exc:
             if "message is not modified" in str(exc).lower():
                 return
-            await update.callback_query.message.reply_text(
-                text=text,
-                reply_markup=reply_markup,
-                parse_mode=parse_mode,
-            )
+            if isinstance(cb_msg, Message):
+                await cb_msg.reply_text(
+                    text=text,
+                    reply_markup=reply_markup,
+                    parse_mode=parse_mode,
+                )
     elif update.message:
         await update.message.reply_text(
             text=text,
@@ -314,7 +316,7 @@ async def _perform_account_link(update: Update, code: str) -> None:
             f"<blockquote><b>✅ AKUN TELEGRAM TERVERIFIKASI</b>\n"
             f"Terhubung ke: <b>{user_name}</b>\n"
             f"Email: <code>{user_email}</code></blockquote>\n\n"
-            "Riwayat deteksi foto, statistik, dan profil Anda kini tersinkronisasi penuh dengan aplikasi CekHelm.",
+            "Riwayat deteksi foto, statistik, dan profil Anda kini tersinkronisasi penuh dengan aplikasi MotoCheck.",
             reply_markup=build_main_menu_keyboard(APP_DOWNLOAD_URL, is_linked=True),
             rich_html=(
                 "<p><b>✅ AKUN TELEGRAM TERVERIFIKASI</b></p>"
@@ -322,7 +324,7 @@ async def _perform_account_link(update: Update, code: str) -> None:
                 "<tr><th>DATA AKUN</th><th>STATUS TAUTAN</th></tr>"
                 f"<tr><td><b>Nama Petugas</b></td><td>{user_name}</td></tr>"
                 f"<tr><td><b>Email</b></td><td><code>{user_email}</code></td></tr>"
-                "<tr><td><b>Sinkronisasi</b></td><td>Aktif penuh dengan aplikasi CekHelm</td></tr>"
+                "<tr><td><b>Sinkronisasi</b></td><td>Aktif penuh dengan aplikasi MotoCheck</td></tr>"
                 "</table>"
                 "<p>Silakan gunakan tombol berwarna di bawah atau kirim langsung foto untuk pemeriksaan.</p>"
             ),
@@ -332,7 +334,7 @@ async def _perform_account_link(update: Update, code: str) -> None:
         await _send_or_edit(
             update,
             "<blockquote><b>⚠️ Koneksi Backend Bermasalah</b>\n"
-            "Tidak dapat terhubung ke server CekHelm saat ini. Coba lagi beberapa saat.</blockquote>",
+            "Tidak dapat terhubung ke server MotoCheck saat ini. Coba lagi beberapa saat.</blockquote>",
             reply_markup=build_back_to_menu_keyboard(),
         )
 
@@ -387,12 +389,12 @@ async def detect_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     """Handler /deteksi: minta pengguna mengirim foto."""
     await _send_or_edit(
         update,
-        "<blockquote><b>📷 DETEKSI FOTO CEKHELM</b>\n"
+        "<blockquote><b>📷 DETEKSI FOTO MOTOCHECK</b>\n"
         "Kirimkan foto pengendara sepeda motor (JPG/PNG) langsung ke chat ini untuk analisis rinci "
         "helm, jumlah pengendara, boncengan, plat nomor, dan spion.</blockquote>",
         reply_markup=build_back_to_menu_keyboard(),
         rich_html=(
-            "<p><b>📷 DETEKSI FOTO CEKHELM</b></p>"
+            "<p><b>📷 DETEKSI FOTO MOTOCHECK</b></p>"
             "<table bordered>"
             "<tr><th>OBJEK DETEKSI</th><th>YANG DIPERIKSA AI</th></tr>"
             "<tr><td><b>Helm</b></td><td>Pakai helm vs tanpa helm (termasuk open-face)</td></tr>"
@@ -426,7 +428,7 @@ async def history_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             await _send_or_edit(
                 update,
                 "<blockquote><b>🔒 Akun Belum Terhubung</b>\n"
-                "Tautkan akun CekHelm Anda terlebih dahulu untuk melihat riwayat pemeriksaan.</blockquote>",
+                "Tautkan akun MotoCheck Anda terlebih dahulu untuk melihat riwayat pemeriksaan.</blockquote>",
                 reply_markup=build_link_prompt_keyboard(),
             )
             return
@@ -507,7 +509,7 @@ async def stats_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             await _send_or_edit(
                 update,
                 "<blockquote><b>🔒 Akun Belum Terhubung</b>\n"
-                "Tautkan akun CekHelm Anda terlebih dahulu untuk melihat statistik pemeriksaan.</blockquote>",
+                "Tautkan akun MotoCheck Anda terlebih dahulu untuk melihat statistik pemeriksaan.</blockquote>",
                 reply_markup=build_link_prompt_keyboard(),
             )
             return
@@ -568,7 +570,7 @@ async def profile_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             await _send_or_edit(
                 update,
                 "<blockquote><b>🔒 Akun Belum Terhubung</b>\n"
-                "Tautkan akun CekHelm Anda terlebih dahulu untuk melihat profil.</blockquote>",
+                "Tautkan akun MotoCheck Anda terlebih dahulu untuk melihat profil.</blockquote>",
                 reply_markup=build_link_prompt_keyboard(),
             )
             return
@@ -586,7 +588,7 @@ async def profile_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         tg_badge = f"✅ Terverifikasi (@{html.escape(tg_user)})" if tg_user else "✅ Terverifikasi"
 
         text = (
-            "<blockquote><b>👤 PROFIL AKUN CEKHELM</b>\n"
+            "<blockquote><b>👤 PROFIL AKUN MOTOCHECK</b>\n"
             f"• Status Telegram: <b>{tg_badge}</b>\n"
             f"• Nama: <b>{html.escape(str(user.get('name') or '-'))}</b>\n"
             f"• Email: <code>{html.escape(str(user.get('email') or '-'))}</code>\n"
@@ -595,7 +597,7 @@ async def profile_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             f"• Total Pemeriksaan: <b>{user.get('total_inspections', 0)}</b></blockquote>"
         )
         rich_prof = (
-            "<p><b>👤 PROFIL AKUN CEKHELM</b></p>"
+            "<p><b>👤 PROFIL AKUN MOTOCHECK</b></p>"
             "<table bordered>"
             "<tr><th>DATA PROFIL</th><th>KETERANGAN</th></tr>"
             f"<tr><td><b>Status Telegram</b></td><td><b>{tg_badge}</b></td></tr>"
@@ -682,7 +684,7 @@ async def handle_callback_query(update: Update, context: ContextTypes.DEFAULT_TY
             await _send_or_edit(
                 update,
                 "<blockquote><b>🔌 Tautan Akun Diputuskan</b>\n"
-                "Akun Telegram Anda telah diputus dari CekHelm. Anda dapat menautkan ulang kapan saja.</blockquote>",
+                "Akun Telegram Anda telah diputus dari MotoCheck. Anda dapat menautkan ulang kapan saja.</blockquote>",
                 reply_markup=build_main_menu_keyboard(APP_DOWNLOAD_URL, is_linked=False),
                 rich_html=_main_menu_rich_html(is_linked=False),
             )
@@ -703,7 +705,7 @@ async def handle_callback_query(update: Update, context: ContextTypes.DEFAULT_TY
                 language=st["language"],
             ),
             rich_html=(
-                "<p><b>⚙️ PENGATURAN BOT CEKHELM</b></p>"
+                "<p><b>⚙️ PENGATURAN BOT MOTOCHECK</b></p>"
                 "<table bordered>"
                 "<tr><th>OPSI</th><th>STATUS SAAT INI</th></tr>"
                 f"<tr><td><b>Notifikasi</b></td><td>{'Aktif 🔔' if st['notifications'] else 'Mati 🔕'}</td></tr>"
@@ -723,7 +725,7 @@ async def handle_callback_query(update: Update, context: ContextTypes.DEFAULT_TY
                 language=st["language"],
             ),
             rich_html=(
-                "<p><b>⚙️ PENGATURAN BOT CEKHELM</b></p>"
+                "<p><b>⚙️ PENGATURAN BOT MOTOCHECK</b></p>"
                 "<table bordered>"
                 "<tr><th>OPSI</th><th>STATUS TERBARU</th></tr>"
                 f"<tr><td><b>Notifikasi</b></td><td>{'Aktif 🔔' if st['notifications'] else 'Mati 🔕'}</td></tr>"
@@ -743,7 +745,7 @@ async def handle_callback_query(update: Update, context: ContextTypes.DEFAULT_TY
                 language=st["language"],
             ),
             rich_html=(
-                "<p><b>⚙️ PENGATURAN BOT CEKHELM</b></p>"
+                "<p><b>⚙️ PENGATURAN BOT MOTOCHECK</b></p>"
                 "<table bordered>"
                 "<tr><th>OPSI</th><th>STATUS TERBARU</th></tr>"
                 f"<tr><td><b>Notifikasi</b></td><td>{'Aktif 🔔' if st['notifications'] else 'Mati 🔕'}</td></tr>"
@@ -824,7 +826,7 @@ async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         if TELEGRAM_BOT_TOKEN:
             await update.message.reply_photo(
                 photo=annotated_bytes,
-                caption="<b>🖼️ Visualisasi Deteksi CekHelm</b>",
+                caption="<b>🖼️ Visualisasi Deteksi MotoCheck</b>",
                 parse_mode="HTML",
             )
             ok_rich, _ = await _send_rich_api(
@@ -855,7 +857,7 @@ async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     except httpx.RequestError as exc:
         logger.error("Koneksi ke backend gagal: %s", exc)
         await status_msg.edit_text(
-            "<blockquote><b>⚠️ Gagal Terhubung ke Backend</b>\nPastikan server API CekHelm sedang aktif.</blockquote>",
+            "<blockquote><b>⚠️ Gagal Terhubung ke Backend</b>\nPastikan server API MotoCheck sedang aktif.</blockquote>",
             parse_mode="HTML",
             reply_markup=build_back_to_menu_keyboard(),
         )

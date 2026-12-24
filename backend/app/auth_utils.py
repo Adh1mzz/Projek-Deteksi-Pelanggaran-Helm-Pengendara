@@ -1,4 +1,4 @@
-"""Utilitas autentikasi JWT, hashing bcrypt, verifikasi Google/Apple, dan email reset sandi."""
+﻿"""Utilitas autentikasi JWT, hashing bcrypt, verifikasi Google/Apple, dan email reset sandi."""
 
 import hashlib
 import logging
@@ -310,20 +310,20 @@ def send_reset_code_email(
         return False, msg
 
     msg = EmailMessage()
-    msg["Subject"] = "Kode verifikasi reset kata sandi akun CekHelm"
-    msg["From"] = f"CekHelm <{sender}>" if "<" not in sender else sender
+    msg["Subject"] = "Kode verifikasi reset kata sandi akun MotoCheck"
+    msg["From"] = f"MotoCheck <{sender}>" if "<" not in sender else sender
     msg["To"] = recipient_email
     msg["Reply-To"] = sender
     msg["Date"] = formatdate(localtime=True)
-    domain = sender.split("@")[-1].rstrip(">").strip() if "@" in sender else "cekhelm.local"
+    domain = sender.split("@")[-1].rstrip(">").strip() if "@" in sender else "motocheck.local"
     msg["Message-ID"] = make_msgid(domain=domain)
 
     plain_body = (
         "Halo,\n\n"
-        "Kami menerima permintaan untuk mengatur ulang kata sandi akun CekHelm Anda.\n"
+        "Kami menerima permintaan untuk mengatur ulang kata sandi akun MotoCheck Anda.\n"
         f"Kode verifikasi Anda: {code}\n"
         f"Masa berlaku: {expire_minutes} menit (hanya dapat digunakan satu kali).\n\n"
-        "Masukkan kode tersebut di aplikasi CekHelm untuk menyimpan kata sandi baru Anda.\n"
+        "Masukkan kode tersebut di aplikasi MotoCheck untuk menyimpan kata sandi baru Anda.\n"
         "Jika Anda tidak meminta pengaturan ulang kata sandi, abaikan email ini."
     )
     html_body = (
@@ -333,9 +333,9 @@ def send_reset_code_email(
         "<div style='max-width:480px;margin:0 auto;background:#FFFFFF;"
         "border:1px solid #E2E8F0;border-top:3px solid #059669;border-radius:10px;padding:28px;'>"
         "<p style='margin:0 0 12px;font-size:17px;font-weight:600;color:#0F172A;'>"
-        "Reset kata sandi CekHelm</p>"
+        "Reset kata sandi MotoCheck</p>"
         "<p style='margin:0 0 18px;font-size:14px;line-height:1.5;color:#334155;'>"
-        "Kami menerima permintaan untuk mengatur ulang kata sandi akun CekHelm Anda. "
+        "Kami menerima permintaan untuk mengatur ulang kata sandi akun MotoCheck Anda. "
         "Gunakan kode verifikasi berikut di dalam aplikasi:</p>"
         "<div style='margin:0 0 18px;padding:14px 18px;background:#F1F5F9;"
         "border-left:3px solid #059669;border-radius:6px;font-family:Consolas,monospace;"

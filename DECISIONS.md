@@ -1,6 +1,6 @@
-# DECISIONS.md — Catatan Keputusan Teknis & Ringkasan Verifikasi
+﻿# DECISIONS.md â€” Catatan Keputusan Teknis & Ringkasan Verifikasi
 
-Dokumen ini mencatat keputusan arsitektur, keterbatasan platform, hasil pengujian otomatis, dan langkah verifikasi manual untuk proyek **CekHelm** (`backend/`, `flutter_app/`, dan `telegram_bot/`).
+Dokumen ini mencatat keputusan arsitektur, keterbatasan platform, hasil pengujian otomatis, dan langkah verifikasi manual untuk proyek **MotoCheck** (`backend/`, `flutter_app/`, dan `telegram_bot/`).
 
 ---
 
@@ -24,7 +24,7 @@ Dokumen ini mencatat keputusan arsitektur, keterbatasan platform, hasil pengujia
 
 ### C. Bot Telegram Berbasis Tombol (`telegram_bot/`)
 - **Keterbatasan Warna Tombol Bot API**: Telegram Bot API standar (`InlineKeyboardButton` / `ReplyKeyboardButton`) **tidak mendukung pengaturan warna latar belakang kustom per tombol**. Warna tombol pada tampilan tertentu berasal dari tema klien Telegram atau Telegram Mini App (Web App) terpisah.
-- **Solusi**: Menggunakan awalan emoji berwarna (`📷`, `🕘`, `📱`, `🔗`, `📊`, `ℹ️`, `👤`, `⚙️`, `🟢`, `🔴`) dalam grid 2 kolom di `telegram_bot/keyboards.py`. Jika di masa depan dibutuhkan tombol berwarna penuh, diperlukan **Telegram Mini App (Web App)** terpisah.
+- **Solusi**: Menggunakan awalan emoji berwarna (`ðŸ“·`, `ðŸ•˜`, `ðŸ“±`, `ðŸ”—`, `ðŸ“Š`, `â„¹ï¸`, `ðŸ‘¤`, `âš™ï¸`, `ðŸŸ¢`, `ðŸ”´`) dalam grid 2 kolom di `telegram_bot/keyboards.py`. Jika di masa depan dibutuhkan tombol berwarna penuh, diperlukan **Telegram Mini App (Web App)** terpisah.
 - **Integrasi Akun Terpadu**:
   - Ditambahkan tabel `telegram_links` dan `telegram_link_codes` di `backend/app/database.py`.
   - Ditambahkan endpoint `POST /api/v1/telegram/link-code` (auth JWT dari Flutter), `POST /api/v1/telegram/link` (auth `X-API-Key`, OTP 6 digit berlaku 5 menit & sekali pakai), dan `GET /api/v1/telegram/me/{chat_id}` di `backend/app/routers/telegram.py`.
@@ -62,15 +62,15 @@ Dokumen ini mencatat keputusan arsitektur, keterbatasan platform, hasil pengujia
    - Uji tombol **Ambil Foto** di `flutter run -d chrome`: dengan webcam aktif (harus membuka `LiveCameraScreen`) dan tanpa webcam (harus menampilkan pesan fallback pengambilan file).
 3. **Uji Bot Telegram (`@DeteksiPelanggaran_bot`)**:
    - Jalankan backend (`uvicorn app.main:app --reload`) dan bot (`python telegram_bot/bot.py`).
-   - Cek `/start`, `/menu`, tombol menu pojok kiri bawah, kirim foto, serta tautkan akun via **Profil → Hubungkan Telegram** di Flutter lalu `/hubungkan <kode>` di Telegram.
-4. **PENTING — Keamanan Token Bot**:
+   - Cek `/start`, `/menu`, tombol menu pojok kiri bawah, kirim foto, serta tautkan akun via **Profil â†’ Hubungkan Telegram** di Flutter lalu `/hubungkan <kode>` di Telegram.
+4. **PENTING â€” Keamanan Token Bot**:
    - Token bot telah dikirim secara terbuka pada percakapan ini. Setelah selesai menguji, **segera cabut & buat ulang token melalui `@BotFather` (`/revoke`)**, lalu perbarui `TELEGRAM_BOT_TOKEN` di `telegram_bot/.env`.
 5. **Uji Login Google Asli**:
    - Ikuti langkah di `GOOGLE_LOGIN_SETUP.md` untuk mengisi `GOOGLE_WEB_CLIENT_ID` di `backend/.env` dan `--dart-define=GOOGLE_WEB_CLIENT_ID=...` saat menjalankan Flutter.
 
 ---
 
-## 4. Ringkasan Audit, Perbaikan Menyeluruh, & Gerbang Rilis (Fase 0–9)
+## 4. Ringkasan Audit, Perbaikan Menyeluruh, & Gerbang Rilis (Fase 0â€“9)
 
 ### 4.1 Daftar Perubahan per Fase & Commit
 | Fase | Ringkasan Perubahan | Commit |
@@ -80,20 +80,20 @@ Dokumen ini mencatat keputusan arsitektur, keterbatasan platform, hasil pengujia
 | **Fase 2** | Hardening Apple/Google Sign-In, reset kata sandi 2 langkah + SMTP, rotasi refresh token berbasis `jti` + `/logout`, rate limiter `429 Retry-After`, kebijakan sandi 8 karakter, kunci `role` di profil, CORS dari env, gambar riwayat privat `/api/v1/history/{id}/image`. | `dd8e434` |
 | **Fase 3** | Asosiasi spasial `rider <-> helm <-> plat` (prioritas pelanggar boncengan), normalisasi & koreksi OCR TNKB, parity wilayah plat (`BZ` -> Tidak Diketahui), `run_in_threadpool` + semaphore + preload startup, `/health` `degraded` + `X-Model-Fallback`. | `7d19492` |
 | **Fase 4** | Evaluasi per kelas pada split `valid`/`test` (`training/evaluate.py`, `EVALUATION.md`), skrip & template OCR (`evaluate_ocr.py`, `ocr_labels.csv`), kebijakan kandidat terbaik di `train_yolo.py`, `dataset/README.md`, `export_tflite.py`. | `e46f069` |
-| **Fase 5** | Release keystore + `key.properties` + `build.gradle.kts` fail-loud signing, samakan `namespace = "id.cekhelm.mobile"` + `MainActivity.kt`, pindahkan `usesCleartextTraffic` ke debug, `dart_defines.example.json` & startup release URL guard, `flutter_launcher_icons`, retry jaringan UI, `GOOGLE_LOGIN_SETUP.md`, tes tambahan, dan `docs/APK_READINESS_REPORT.md`. | `da28236` |
+| **Fase 5** | Release keystore + `key.properties` + `build.gradle.kts` fail-loud signing, samakan `namespace = "id.motocheck.mobile"` + `MainActivity.kt`, pindahkan `usesCleartextTraffic` ke debug, `dart_defines.example.json` & startup release URL guard, `flutter_launcher_icons`, retry jaringan UI, `GOOGLE_LOGIN_SETUP.md`, tes tambahan, dan `docs/APK_READINESS_REPORT.md`. | `da28236` |
 | **Fase 6** | `backend/Dockerfile`, `docker-compose.yml`, `.dockerignore`, pin dependensi + `backend/requirements.lock`, `.github/workflows/ci.yml`, `SECURITY.md`, `integration_tests/benchmark_real.py`, pembaruan `README.md` & `test_report.md`, hapus `.github/modernize/`. | `cda1d29` |
-| **Fase 7–9** | Evaluasi gerbang build APK, persiapan remote GitHub, serta pengecekan prasyarat deploy bot Telegram (berhenti di gerbang prasyarat sesuai aturan keras; lihat detail di bawah). | *(commit laporan)* |
+| **Fase 7â€“9** | Evaluasi gerbang build APK, persiapan remote GitHub, serta pengecekan prasyarat deploy bot Telegram (berhenti di gerbang prasyarat sesuai aturan keras; lihat detail di bawah). | *(commit laporan)* |
 
 ### 4.2 Hasil Pengujian Terbaru
 - **Backend FastAPI (`cd backend && python -m pytest tests -v`)**: **16/16 PASSED** (0 failed, 0 skipped).
 - **Bot Telegram (`cd telegram_bot && python -m pytest tests -v`)**: **6/6 PASSED** + lolos verifikasi `ast.parse` `bot.py`.
 - **Flutter Analyze (`cd flutter_app && flutter analyze --no-pub`)**: **0 issues found** (0 error, 0 warning, 0 info).
 - **Flutter Test (`cd flutter_app && flutter test --no-pub`)**: **15/15 PASSED** (`widget_test.dart` 5 + `services_and_flow_test.dart` 10).
-- **Flutter Build APK (`flutter build apk --debug`)**: **GAGAL (Blocker Lingkungan)** — `[!] No Android SDK found. Try setting the ANDROID_HOME environment variable.`
+- **Flutter Build APK (`flutter build apk --debug`)**: **GAGAL (Blocker Lingkungan)** â€” `[!] No Android SDK found. Try setting the ANDROID_HOME environment variable.`
 - **Benchmark Latensi Nyata (`integration_tests/benchmark_real.py`)**: belum dijalankan secara terpisah; laporan E2E `integration_tests/test_report.md` secara eksplisit memakai `_MockDetector`.
 
 ### 4.3 Ringkasan `docs/APK_READINESS_REPORT.md`
-- **PASS**: Analisis statis (0 issues) & 15/15 tes Flutter, konfigurasi manifest/izin Android, release keystore (`cekhelm-release.jks`) & signing Gradle fail-loud, `namespace = id.cekhelm.mobile`, pemisahan cleartext hanya di debug, guard `API_BASE_URL` release, ikon `flutter_launcher_icons`, serta penanganan error jaringan UI.
+- **PASS**: Analisis statis (0 issues) & 15/15 tes Flutter, konfigurasi manifest/izin Android, release keystore (`motocheck-release.jks`) & signing Gradle fail-loud, `namespace = id.motocheck.mobile`, pemisahan cleartext hanya di debug, guard `API_BASE_URL` release, ikon `flutter_launcher_icons`, serta penanganan error jaringan UI.
 - **FAIL (Blocker)**: Android SDK tidak terpasang pada mesin (`[X] Android toolchain`), sehingga `flutter build apk --debug` gagal dan APK release tidak dibangun pada Fase 7.
 - **TIDAK DAPAT DIUJI OTOMATIS**: Uji fungsional end-to-end di emulator/HP fisik.
 
@@ -103,32 +103,60 @@ Dokumen ini mencatat keputusan arsitektur, keterbatasan platform, hasil pengujia
 - **Peringatan**: Data uji hanya **14 gambar** dan berasal dari dataset luar negeri; nilai ini masih optimistis dan memerlukan foto lapangan Indonesia serta evaluasi OCR (`ocr_labels.csv`) sebelum klaim performa lapangan.
 
 ### 4.5 Status Gerbang Fase 7, Fase 8, dan Fase 9
-- **Fase 7 (Build APK Release — BERHENTI DI GERBANG 7.1)**:
-  - `API_BASE_URL` backend HTTPS publik belum diisi oleh pengguna, dan Android SDK belum terpasang (`[!] No Android SDK found`). Oleh karena itu APK `CekHelm-v1.0.0.apk` **tidak dibangun** di mesin ini.
+- **Fase 7 (Build APK Release â€” BERHENTI DI GERBANG 7.1)**:
+  - `API_BASE_URL` backend HTTPS publik belum diisi oleh pengguna, dan Android SDK belum terpasang (`[!] No Android SDK found`). Oleh karena itu APK `MotoCheck-v1.0.1.apk` **tidak dibangun** di mesin ini.
   - **Sertifikat Keystore Release (Publik)**:
-    - Alias: `cekhelm`
+    - Alias: `motocheck`
     - SHA-1: `30:6D:AC:78:B9:17:A5:2A:9C:BB:FD:6D:78:03:D6:70:61:26:B4:26`
     - SHA-256: `4B:2C:E1:1D:39:98:CD:DD:51:E9:6D:44:5F:CA:49:CF:59:EF:4C:CA:EF:0B:95:1D:8D:AE:C2:90:AB:40:5B:F6`
 - **Fase 8 (GitHub & GitHub Releases)**:
-  - Pindai rahasia bersih: `backend/.env`, `telegram_bot/.env`, `key.properties`, dan `cekhelm-release.jks` semuanya terabaikan oleh `.gitignore` (`git grep` pola token bot: 0 hasil). File `.env` lokal tetap utuh.
+  - Pindai rahasia bersih: `backend/.env`, `telegram_bot/.env`, `key.properties`, dan `motocheck-release.jks` semuanya terabaikan oleh `.gitignore` (`git grep` pola token bot: 0 hasil). File `.env` lokal tetap utuh.
   - `gh` CLI belum terpasang dan artefak APK belum tersedia, sehingga `gh release create v1.0.0` belum dapat dibuat sampai APK selesai dibangun di mesin ber-Android SDK.
-- **Fase 9 (Deploy Bot Telegram ke Panel — BERHENTI DI GERBANG 9.0)**:
+- **Fase 9 (Deploy Bot Telegram ke Panel â€” BERHENTI DI GERBANG 9.0)**:
   - Verifikasi lokal Fase 9.1 selesai (`ast.parse` `bot.py` & 6/6 `pytest telegram_bot` lulus; `telegram_bot/.env.example` dihapus sementara `telegram_bot/.env` lokal tetap ada).
-  - Deploy ke panel (`9.2–9.4`) berhenti di gerbang 9.0 karena `secrets.local.env` berisi `PTLC_API_KEY` belum ada dan `BACKEND_BASE_URL` di `telegram_bot/.env` masih `http://127.0.0.1:8000` (server panel eksternal tidak dapat mengakses localhost PC Anda).
+  - Deploy ke panel (`9.2â€“9.4`) berhenti di gerbang 9.0 karena `secrets.local.env` berisi `PTLC_API_KEY` belum ada dan `BACKEND_BASE_URL` di `telegram_bot/.env` masih `http://127.0.0.1:8000` (server panel eksternal tidak dapat mengakses localhost PC Anda).
 
 ---
 
-## 5. Lampiran A — Tindakan Manual untuk Pengguna
+## 5. Lampiran A â€” Tindakan Manual untuk Pengguna
 
 1. **Cabut token bot lama** di `@BotFather` (`/revoke`), lalu perbarui `TELEGRAM_BOT_TOKEN` di `telegram_bot/.env` (lokal & server panel).
 2. **Siapkan URL backend publik HTTPS** (VPS/hosting/tunnel) dan jalankan backend (`docker compose up -d --build` atau `uvicorn`), lalu pastikan `GET https://<domain-anda>/health` merespons `status: ok`.
 3. **Pasang Android SDK (Platform 35 & Build Tools)** melalui Android Studio SDK Manager (`flutter doctor` Android hijau), isi `flutter_app/dart_defines.release.json`, lalu jalankan:
    `flutter build apk --release --dart-define-from-file=dart_defines.release.json`
-4. **Buat OAuth Client ID bertipe Android** di Google Cloud Console untuk package `id.cekhelm.mobile` dengan **SHA-1 keystore release** (`30:6D:AC:78:B9:17:A5:2A:9C:BB:FD:6D:78:03:D6:70:61:26:B4:26`) dan **SHA-1 debug** lokal.
+4. **Buat OAuth Client ID bertipe Android** di Google Cloud Console untuk package `id.motocheck.mobile` dengan **SHA-1 keystore release** (`30:6D:AC:78:B9:17:A5:2A:9C:BB:FD:6D:78:03:D6:70:61:26:B4:26`) dan **SHA-1 debug** lokal.
 5. **Konfigurasi OAuth Consent Screen**: tambahkan akun uji pada mode *Testing* atau publikasikan aplikasi ke *In production*.
-6. **Cadangkan keystore & password** (`flutter_app/android/app/cekhelm-release.jks` dan `flutter_app/android/key.properties`) di tempat aman di luar repositori.
+6. **Cadangkan keystore & password** (`flutter_app/android/app/motocheck-release.jks` dan `flutter_app/android/key.properties`) di tempat aman di luar repositori.
 7. **Opsional Apple & SMTP**: isi `APPLE_CLIENT_ID` di `backend/.env` jika mengaktifkan Apple Sign-In iOS, dan isi konfigurasi SMTP (`SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`) agar email kode reset sandi terkirim otomatis.
 8. **Lengkapi data uji & OCR**: isi kolom ground-truth di `training/ocr_labels.csv` (~30 sampel) lalu jalankan `python training/evaluate_ocr.py`, serta tambahkan foto lapangan Indonesia (siang, malam, hujan, boncengan) untuk pelatihan ulang yang lebih representatif.
 9. **Tentukan lisensi repositori** (mis. MIT / Apache-2.0 / Proprietary) di file `LICENSE`.
 10. **Deploy Bot ke Panel Pterodactyl (Fase 9)**: buat `secrets.local.env` berisi `PTLC_API_KEY=<kunci-baru>` (lalu rotasi kunci lama setelah selesai deploy), ubah `BACKEND_BASE_URL` di `telegram_bot/.env` ke URL backend publik Anda, lalu unggah `bot.py`, `annotator.py`, `keyboards.py`, `requirements.txt`, dan salinan `.env`. Jika `gh` belum login, jalankan `gh auth login` sebelum membuat GitHub Release `v1.0.0`. Pastikan arsip zip lama yang berisi `.env`, `app.db`, dan token tidak dibagikan ke pihak lain.
 
+
+
+---
+
+## 5. Ringkasan Eksekusi Lanjutan MotoCheck v2 (`fix/motocheck-ui-v2`)
+
+### 5.1 Peta Proyek Singkat
+- **Flutter (`flutter_app/`)**: 4 tab (`Beranda`, `Deteksi`, `Riwayat`, `Profil`), `ThemeProvider` (6 preset Ã— 2 mode + transisi sapuan), `LocaleProvider` (`id`/`en`), `AuthProvider`, `DetectionProvider`, aset `motocheck_rider.webp` (`1,59 MB`), `MotoCheck-Text.png`, `siren-intro.mp3`.
+- **Backend (`backend/app/`)**: FastAPI (`main.py`, `auth_utils.py`, `detector.py`, `ocr.py`, `association.py`, `routers/{auth,history,profile,telegram}.py`), endpoint baru `GET /health/google`.
+- **Bot Telegram (`telegram_bot/`)**: `bot.py`, `annotator.py`, `keyboards.py` (branding diperbarui menjadi `MotoCheck`; username bot `@DeteksiPelanggaran_bot` tetap karena hanya bisa diubah via `@BotFather`).
+- **Dataset**: `Helm Detection.v1i.yolov11/` (`3.660` train, `346` valid, `171` test = `4.177` gambar, 4 kelas kanonik: `with_helmet`, `without_helmet`, `number_plate`, `motorcycle`).
+
+### 5.2 Audit Ukuran Proyek (~422 MB di luar `build`/`.dart_tool`)
+- `Helm Detection.v1i.yolov11/`: **199,18 MB** (untracked Roboflow export).
+- `dataset/`: **149,44 MB** (duplikasi gambar `raw/` vs `processed/`).
+- `flutter_app/`: **38,11 MB** (termasuk `cop-motorcycle2.json` lama & duplikat PNG logo).
+- `training/`: **27,54 MB** (3 salinan bobot `.pt` @ `5,22 MB`).
+- `yolo11n.pt`: **5,35 MB**.
+
+### 5.3 Status Fase 5â€“10
+| Fase | Status | Catatan |
+|---|---|---|
+| **Fase 5 (Lokasi Realtime)** | Belum diintegrasikan penuh | `malang_weather_card.dart` masih memakai preset kota; perlu penambahan paket `geolocator`/`geocoding` & izin lokasi Android/iOS. |
+| **Fase 6 (Login Google & SHA)** | Sebagian selesai | Skrip `scripts/print_sha.ps1`, `scripts/print_sha.sh`, endpoint `GET /health/google`, dan `GOOGLE_SETUP_CHECKLIST.md` sudah dibuat. Pendaftaran OAuth Android Client + SHA-1 tetap manual di Google Cloud Console. |
+| **Fase 7 (Terjemahan ID/EN & Bot)** | Sebagian selesai | Branding `telegram_bot` diperbarui ke `MotoCheck`; migrasi penuh seluruh string widget ke `gen-l10n` ARB belum dilakukan. |
+| **Fase 8 (Dataset & Training YOLOv11)** | Audit selesai, BELUM DILATIH | `nvidia-smi` tidak tersedia (tanpa GPU NVIDIA). Training `3.660` gambar di CPU tidak dijalankan. Gunakan Google Colab/GPU untuk training ulang `yolo11n`/`yolo11s`. |
+| **Fase 9 (Audit Keamanan & Kualitas)** | Sebagian selesai | `.env` tetap ter-ignore; YouTube dihapus; `lottie` dihapus; branding `MotoCheck` dibersihkan dari UI & bot; `applicationId` `id.motocheck.mobile` sengaja dipertahankan sementara agar tidak memutus OAuth aktif. |
+| **Fase 10 (Build APK & Deploy)** | Tes kode lulus; deploy manual | APK release & deploy panel belum dijalankan karena butuh kredensial panel (`PTLC_API_KEY`) dan konfirmasi migrasi `applicationId`/OAuth. |

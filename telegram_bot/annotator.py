@@ -141,7 +141,7 @@ def format_detection_summary(result: Dict[str, Any]) -> str:
         plate_display = f"{plate_display} ({html.escape(plate_region)})"
 
     lines = [
-        f"<blockquote><b>🛡️ HASIL ANALISIS CEKHELM</b>\n"
+        f"<blockquote><b>🛡️ HASIL ANALISIS MOTOCHECK</b>\n"
         f"Status: <b>{status_badge}</b></blockquote>",
         "",
         "<blockquote><b>📊 Ringkasan Hitungan Akurat</b>\n"
@@ -224,7 +224,7 @@ def format_detection_rich_html(result: Dict[str, Any]) -> str:
         plate_display = f"{plate_display} ({html.escape(plate_region)})"
 
     parts = [
-        "<p><b>🛡️ HASIL ANALISIS CEKHELM</b></p>",
+        "<p><b>🛡️ HASIL ANALISIS MOTOCHECK</b></p>",
         "<table bordered>",
         "<tr><th>PARAMETER</th><th>HASIL DETEKSI</th></tr>",
         f"<tr><td><b>Status</b></td><td><b>{status_badge}</b></td></tr>",

@@ -1,4 +1,4 @@
-"""Penyimpanan SQLite dengan migrasi skema berurutan, refresh token, dan riwayat."""
+﻿"""Penyimpanan SQLite dengan migrasi skema berurutan, refresh token, dan riwayat."""
 
 import json
 import logging
@@ -232,7 +232,7 @@ def ensure_default_admin() -> Optional[Dict[str, Any]]:
         nip="ADMIN-001",
         phone="-",
         role="Administrator",
-        location="Pusat Kontrol CekHelm",
+        location="Pusat Kontrol MotoCheck",
         auth_provider="email",
         is_verified=1,
     )

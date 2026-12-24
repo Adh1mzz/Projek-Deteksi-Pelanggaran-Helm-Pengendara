@@ -1,122 +1,162 @@
-# Deteksi Pelanggaran Helm Pengendara Sepeda Motor Secara Real-Time Berbasis YOLOv11-Nano dan TF Lite (CekHelm : Android & iOS + Bot Telegram)
+﻿# Deteksi Pelanggaran Penggunaan Helm dan Pengenalan Plat Nomor Sepeda Motor Berbasis YOLOv11-Small dan EasyOCR Terintegrasi Aplikasi Mobile dan Bot Telegram (MotoCheck : Android/iOS + Bot Telegram).
 
-Sistem pencatatan kepatuhan helm pengendara sepeda motor dan pembacaan plat nomor TNKB Indonesia (**YOLOv11-Nano + OCR**) dengan arsitektur **Single Backend, Multi Client**:
-1. **Backend REST API (FastAPI v2)**: menjalankan model deteksi objek **YOLOv11n** (`training/weights/best.pt`), asosiasi pengendara, helm, dan plat nomor, OCR TNKB berbasis EasyOCR, pemetaan wilayah plat, autentikasi (Email/Password, Google OAuth 2.0, Apple Sign-In), rotasi refresh token, rate limit, dan riwayat SQLite.
+MotoCheck adalah aplikasi Android/iOS dan bot Telegram untuk mendeteksi pengendara, helm, ketidakhadiran helm, plat nomor, sepeda motor, dan spion menggunakan (**YOLOv11-Small + EasyOCR plat**). 
+Dengan arsitektur **Single Backend, Multi Client**.
+
+## Komponen
+
+1. **Backend FastAPI**: menjalankan model deteksi objek **YOLOv11s** (`Helm Detection.v1i.yolov11/runs_motocheck/yolos11s_6cls/weights/best.pt`), asosiasi pengendara, helm, dan plat nomor, OCR TNKB berbasis EasyOCR, pemetaan wilayah plat, autentikasi (Email/Password, Google OAuth 2.0, Apple Sign-In), rotasi refresh token, rate limit, dan riwayat SQLite..
 2. **Aplikasi Mobile Flutter (`flutter_app/`, khusus Android & iOS)**: antarmuka portrait untuk penggunaan lapangan dengan 4 tab (Beranda, Deteksi, Riwayat, Profil), kartu plat TNKB, ringkasan multi-pengendara, koreksi plat manual, ekspor CSV, dan Mode Terang/Gelap.
    - Unduh rilis APK resmi: [GitHub Release](https://github.com/Adh1mzz/Projek-Deteksi-Pelanggaran-Helm-Pengendara/releases)
 3. **Bot Telegram (`telegram_bot/`)**: menerima foto dari chat Telegram, memanggil endpoint `POST /detect` pada backend yang sama, membalas ringkasan dan gambar beranotasi, serta mendukung penautan akun via OTP (`/hubungkan`).
 
----
+## Dataset MotoCheck
 
-## Tangkapan Layar (Placeholder)
+Dataset aktif berada di `Helm Detection.v1i.yolov11/` dan dikonfigurasi oleh `data.yaml`.
 
-- `[screenshot: Halaman Masuk & Reset Kata Sandi 2 Langkah CekHelm]`
-- `[screenshot: Beranda & Ringkasan Kepatuhan Harian]`
-- `[screenshot: Deteksi Foto, Bounding Box Pengendara, dan Kartu Plat TNKB]`
-- `[screenshot: Bot Telegram @DeteksiPelanggaran_bot Membalas Gambar Beranotasi]`
+| Split | Gambar |
+|---|---:|
+| Train | 3.660 |
+| Valid | 346 |
+| Test | 171 |
+| **Total** | **4.177** |
 
----
+Semua split memiliki pasangan gambar dan label yang berjumlah sama.
 
-## Metrik Evaluasi Model YOLOv11 (`training/weights/best.pt`)
+Dataset memakai 6 kelas kanonik:
 
-Ringkasan evaluasi pada `imgsz=416` (detail lengkap di [`training/EVALUATION.md`](training/EVALUATION.md)):
+| ID | Kelas |
+|---|---|
+| 0 | `rider` |
+| 1 | `with_helmet` |
+| 2 | `without_helmet` |
+| 3 | `number_plate` |
+| 4 | `motorcycle` |
+| 5 | `spion` |
 
-| Split | Kelas | Precision | Recall | mAP@0.50 | mAP@0.50:0.95 |
-|---|---|---:|---:|---:|---:|
-| `valid` (24 gambar) | **Semua (Mean)** | 0.9705 | 0.8733 | 0.9526 | 0.7507 |
-| `test` (14 gambar) | **Semua (Mean)** | 0.9173 | 0.8770 | 0.9249 | 0.7072 |
-| `test` (14 gambar) | `rider` | 0.8745 | 0.8824 | 0.9236 | 0.8196 |
-| `test` (14 gambar) | `with_helmet` | 0.8549 | 0.6560 | 0.7947 | 0.5701 |
-| `test` (14 gambar) | `without_helmet` | 1.0000 | 0.9886 | 1.0000 | 0.8164 |
-| `test` (14 gambar) | `number_plate` | 0.9401 | 0.9811 | 0.9814 | 0.6225 |
+Catatan: metadata dataset menyatakan kelas `rider`, `spion`, dan beberapa kelas lain belum sepenuhnya tersedia secara independen pada dataset sumber. Evaluasi model aktual tetap harus dibaca berdasarkan metrik yang dihasilkan oleh script.
 
----
+## Model Terlatih
 
-## Keterbatasan yang Diketahui
-1. **Ukuran dataset kecil (`124` gambar total; `14` gambar test)**: metrik mAP yang tinggi masih bersifat optimistis dan belum mencakup keragaman cuaca hujan, malam hari, serta kemacetan di Indonesia (lihat [`dataset/README.md`](dataset/README.md)).
-2. **Domain plat nomor**: data latih Kaggle didominasi plat non-Indonesia, sehingga hasil pembacaan OCR pada TNKB Indonesia di lapangan tetap disarankan melalui koreksi manual petugas bila tingkat kepercayaan rendah.
-3. **Ketergantungan server backend**: inferensi model & OCR dijalankan di server FastAPI (`API_BASE_URL` HTTPS pada build release), bukan secara offline di dalam APK.
+Model utama yang digunakan backend:
 
----
-
-## Struktur Direktori Ringkas
-
-```
-├── PRD.md                        # Dokumen Product Requirements
-├── SECURITY.md                   # Kebijakan & kontrol keamanan
-├── DECISIONS.md                  # Catatan keputusan teknis & laporan audit
-├── .dockerignore & docker-compose.yml # Orkestrasi Docker (backend + bot)
-├── .github/workflows/ci.yml      # Pipeline GitHub Actions (backend + flutter)
-├── dataset/                      # Skrip unduh, persiapan dataset & README statistik
-├── training/                     # Training YOLOv11, evaluasi split & OCR, ekspor TFLite
-├── backend/                      # Backend REST API FastAPI v2 + Dockerfile
-├── flutter_app/                  # Aplikasi Mobile Flutter (Android & iOS)
-├── telegram_bot/                 # Bot Telegram (python-telegram-bot)
-├── docs/                         # Laporan kesiapan APK (APK_READINESS_REPORT.md)
-└── integration_tests/            # Uji integrasi E2E mock & benchmark_real.py
+```text
+Helm Detection.v1i.yolov11/runs_motocheck/yolo11s_6cls/weights/best.pt
 ```
 
----
+Konfigurasi training yang tersimpan di `runs_motocheck/yolo11s_6cls/args.yaml` memakai:
 
-## Panduan Instalasi & Menjalankan
+- Arsitektur: YOLO11s
+- Epoch terkonfigurasi: 50
+- Ukuran inferensi training: 640
+- Batch: 16
+- Deterministic: aktif
+- Dataset: `Helm Detection.v1i.yolov11/data.yaml`
 
-### A. Menjalankan dengan Docker (Direkomendasikan untuk Server)
-1. Siapkan file konfigurasi lokal (tidak di-commit ke Git):
-   - `backend/.env`: isi minimal `API_KEY`, `JWT_SECRET_KEY` (>= 32 karakter), `GOOGLE_WEB_CLIENT_ID`, `CORS_ALLOW_ORIGINS`, dan opsi SMTP bila memakai reset sandi email.
-   - `telegram_bot/.env`: isi `TELEGRAM_BOT_TOKEN`, `BACKEND_API_KEY` (sama dengan `API_KEY`), `BACKEND_BASE_URL`, dan `APP_DOWNLOAD_URL`.
-2. Jalankan backend dan bot bersama-sama:
-   ```bash
-   docker compose up -d --build
-   ```
-3. Cek kesehatan layanan: `GET http://127.0.0.1:8000/health`.
+Training run memiliki 46 baris epoch pada `results.csv` (bukan 50 epoch tercatat), dengan nilai evaluasi training terakhir pada:
 
-### B. Menjalankan Backend API Secara Lokal
+| Epoch | Precision | Recall | mAP50 | mAP50-95 |
+|---|---:|---:|---:|---:|
+| 46 | 0.79115 | 0.81126 | 0.80091 | 0.53577 |
+
+Nilai ini merupakan metrik run training yang tersimpan, bukan hasil evaluasi independen pada split test.
+
+## Evaluasi YOLO
+
+Script evaluasi:
+
 ```bash
-pip install -r backend/requirements.txt
+cd "Helm Detection.v1i.yolov11"
+python evaluate.py --data data.yaml --weights "runs_motocheck/yolo11s_6cls/weights/best.pt" --imgsz 640 --out-dir runs/motocheck_evaluate
+```
+
+Script menjalankan validasi pada split `val` dan `test`, lalu mencetak Precision, Recall, mAP50, dan mAP50-95.
+
+Pada mesin saat ini evaluasi CPU lengkap tidak dianggap selesai karena proses dihentikan oleh batas waktu lingkungan; log Ultralytics hanya mencapai pemindaian dataset dan estimasi waktu yang tidak praktis untuk CPU Celeron. Jangan menulis metrik evaluasi ulang sebagai hasil final sebelum proses mencapai tabel ringkasan model.
+
+## Evaluasi OCR
+
+OCR dievaluasi melalui `evaluate_ocr.py`:
+
+```bash
+cd "Helm Detection.v1i.yolov11"
+python evaluate_ocr.py --init-template
+# Isi plate_ground_truth pada ocr_labels.csv
+python evaluate_ocr.py
+```
+
+CSV saat ini merupakan template OCR dan kolom `plate_ground_truth` perlu dilabeli manual. Karena ground-truth plat belum tersedia, exact-match dan CER OCR belum dapat dinilai dan tidak boleh dilaporkan sebagai hasil.
+
+## Menjalankan Backend
+
+```bash
 cd backend
-uvicorn app.main:app --host 0.0.0.0 --port 8000
+python -m pip install -r requirements.txt
+python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
-Dokumentasi Swagger tersedia di `http://127.0.0.1:8000/docs`.
 
-### C. Menjalankan & Membangun Aplikasi Flutter (`flutter_app/`)
-1. Pasang dependensi:
-   ```bash
-   cd flutter_app
-   flutter pub get
-   ```
-2. Mode pengembangan lokal:
-   ```bash
-   flutter run \
-     --dart-define=API_BASE_URL=http://<IP_PC_ANDA>:8000 \
-     --dart-define=GOOGLE_WEB_CLIENT_ID=<WEB_CLIENT_ID>.apps.googleusercontent.com
-   ```
-3. Build APK Release (wajib memakai `dart_defines.release.json` berisi `API_BASE_URL` HTTPS publik dan `key.properties` signing release; lihat [`flutter_app/dart_defines.example.json`](flutter_app/dart_defines.example.json) & [`docs/APK_READINESS_REPORT.md`](docs/APK_READINESS_REPORT.md)):
-   ```bash
-   cp dart_defines.example.json dart_defines.release.json
-   flutter build apk --release --dart-define-from-file=dart_defines.release.json
-   ```
-   *(Jangan menaruh `API_KEY` backend atau token bot di `dart_defines*.json`).*
+Konfigurasi model utama dibaca dari `MODEL_WEIGHTS_PATH`. Contoh:
 
-### D. Mengaktifkan Login Google
-Ikuti panduan lengkap di [`GOOGLE_LOGIN_SETUP.md`](GOOGLE_LOGIN_SETUP.md) (termasuk kewajiban membuat **Android OAuth Client ID** dengan package `id.cekhelm.mobile` dan **SHA-1 keystore** agar tidak terkena `ApiException: 10`).
+```env
+MODEL_WEIGHTS_PATH=../Helm Detection.v1i.yolov11/runs_motocheck/yolo11s_6cls/weights/best.pt
+FALLBACK_MODEL=yolo11s.pt
+```
 
-### E. Menjalankan Bot Telegram Secara Lokal
+Swagger: `http://127.0.0.1:8000/docs`.
+
+## Menjalankan dengan Docker
+
+Docker Compose mencakup backend dan bot Telegram:
+
 ```bash
-pip install -r telegram_bot/requirements.txt
-python telegram_bot/bot.py
+docker compose up -d --build
 ```
 
----
+Siapkan `backend/.env` dan `telegram_bot/.env` secara lokal. Jangan commit credential.
 
-## Pengujian Otomatis & Benchmark
-- **Backend FastAPI (`pytest`)**: `cd backend && python -m pytest tests -v`
-- **Bot Telegram (`pytest`)**: `cd telegram_bot && python -m pytest tests -v`
-- **Flutter Analyze & Test**: `cd flutter_app && flutter analyze && flutter test`
-- **E2E Mock Test**: `python integration_tests/test_e2e.py` (lihat [`integration_tests/test_report.md`](integration_tests/test_report.md))
-- **Benchmark Latensi Nyata (Manual)**: `python integration_tests/benchmark_real.py --limit 5`
+## Menjalankan Flutter
 
----
+```bash
+cd flutter_app
+flutter pub get
+flutter run --dart-define-from-file=dart_defines.example.json
+```
 
-## Keamanan & Lisensi
-- Lihat [`SECURITY.md`](SECURITY.md) untuk daftar kontrol keamanan dan pelaporan kerentanan.
-- **Lisensi**: Lisensi perangkat lunak belum ditetapkan oleh pemilik repositori. Hubungi pemilik repo sebelum penggunaan komersial atau distribusi ulang.
+Untuk build rilis Android, gunakan konfigurasi HTTPS publik dan signing release:
+
+```bash
+cd flutter_app
+flutter build apk --release --dart-define-from-file=dart_defines.release.json
+```
+
+Lihat `docs/APK_READINESS_REPORT.md` untuk status aktual kelayakan APK.
+
+## Bot Telegram
+
+```bash
+cd telegram_bot
+python -m pip install -r requirements.txt
+python bot.py
+```
+
+## Pengujian
+
+- Backend: `cd backend && python -m pytest tests -v`
+- Bot: `cd telegram_bot && python -m pytest tests -v`
+- Flutter: `cd flutter_app && flutter analyze && flutter test`
+- OCR template: `cd "Helm Detection.v1i.yolov11" && python evaluate_ocr.py --init-template`
+
+## Struktur Direktori
+
+```text
+Helm Detection.v1i.yolov11/  Dataset, model training, dan evaluasi
+backend/                     FastAPI, YOLO, OCR, autentikasi
+flutter_app/                 Klien Flutter Android/iOS
+telegram_bot/                Klien Telegram
+docs/                        Dokumen kesiapan dan laporan proyek
+integration_tests/           Pengujian integrasi dan benchmark
+```
+
+## Keamanan
+
+Lihat `SECURITY.md`. Lisensi perangkat lunak belum ditetapkan oleh pemilik repositori; minta izin pemilik sebelum penggunaan komersial atau distribusi ulang.

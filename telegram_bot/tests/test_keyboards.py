@@ -1,4 +1,4 @@
-"""Unit test ringan untuk builder keyboard & daftar perintah Bot Telegram."""
+﻿"""Unit test ringan untuk builder keyboard & daftar perintah Bot Telegram."""
 
 import sys
 from pathlib import Path
@@ -15,7 +15,7 @@ from keyboards import (  # noqa: E402
 
 
 def test_main_menu_keyboard_is_2_column_grid_with_expected_callbacks() -> None:
-    url = "https://example.com/cekhelm"
+    url = "https://example.com/motocheck"
     markup = build_main_menu_keyboard(url)
     rows = markup.inline_keyboard
 

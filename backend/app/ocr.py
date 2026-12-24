@@ -131,16 +131,28 @@ class PlateOCRService:
 
     @staticmethod
     def _deskew_plate(gray: np.ndarray) -> np.ndarray:
-        """Luruskan kemiringan plat ringan (1–25 derajat) memakai minAreaRect."""
+        """Luruskan kemiringan plat ringan (1–25 derajat) memakai minAreaRect pada kontur terbesar."""
         h, w = gray.shape[:2]
         if h < 16 or w < 32:
             return gray
         edges = cv2.Canny(gray, 50, 150)
-        pts = np.column_stack(np.where(edges > 0))
-        if len(pts) < 40:
-            return gray
-        # Konversi (row, col) -> (x, y) untuk minAreaRect
-        rect = cv2.minAreaRect(pts[:, ::-1].astype(np.float32))
+        kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 3))
+        closed = cv2.morphologyEx(edges, cv2.MORPH_CLOSE, kernel)
+        contours, _ = cv2.findContours(closed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        if contours:
+            largest = max(contours, key=cv2.contourArea)
+            if cv2.contourArea(largest) >= max(40.0, 0.02 * w * h):
+                rect = cv2.minAreaRect(largest)
+            else:
+                pts = np.column_stack(np.where(edges > 0))
+                if len(pts) < 40:
+                    return gray
+                rect = cv2.minAreaRect(pts[:, ::-1].astype(np.float32))
+        else:
+            pts = np.column_stack(np.where(edges > 0))
+            if len(pts) < 40:
+                return gray
+            rect = cv2.minAreaRect(pts[:, ::-1].astype(np.float32))
         angle = rect[-1]
         if angle < -45.0:
             angle = 90.0 + angle

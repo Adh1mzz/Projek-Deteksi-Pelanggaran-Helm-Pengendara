@@ -1,4 +1,4 @@
-name: Release CekHelm APK
+﻿name: Release MotoCheck APK
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: "Tag rilis (contoh: v1.0.1)"
+        description: "Tag rilis (contoh: v1.0.0)"
         required: true
 
 permissions:
@@ -66,7 +66,7 @@ jobs:
             echo "::error::Secret ANDROID_KEYSTORE_BASE64, ANDROID_KEY_PROPERTIES, dan DART_DEFINES_RELEASE_JSON wajib diisi di GitHub Actions Secrets."
             exit 1
           fi
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > flutter_app/android/app/cekhelm-release.jks
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > flutter_app/android/app/motocheck-release.jks
           printf '%s\n' "$ANDROID_KEY_PROPERTIES" > flutter_app/android/key.properties
           printf '%s\n' "$DART_DEFINES_RELEASE_JSON" > flutter_app/dart_defines.release.json
 
@@ -84,19 +84,19 @@ jobs:
             --dart-define-from-file=dart_defines.release.json \
             --build-name="$RELEASE_VERSION" \
             --build-number="$RELEASE_BUILD_NUMBER"
-          cp build/app/outputs/flutter-apk/app-release.apk "CekHelm_${RELEASE_TAG}.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "MotoCheck_${RELEASE_TAG}.apk"
 
       - name: Publikasikan ke GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag_name }}
-          name: CekHelm ${{ steps.meta.outputs.tag_name }}
+          name: MotoCheck ${{ steps.meta.outputs.tag_name }}
           generate_release_notes: true
-          files: flutter_app/CekHelm_${{ steps.meta.outputs.tag_name }}.apk
+          files: flutter_app/MotoCheck_${{ steps.meta.outputs.tag_name }}.apk
 
       - name: Bersihkan file kredensial sementara
         if: always()
         run: |
-          rm -f flutter_app/android/app/cekhelm-release.jks
+          rm -f flutter_app/android/app/motocheck-release.jks
           rm -f flutter_app/android/key.properties
           rm -f flutter_app/dart_defines.release.json

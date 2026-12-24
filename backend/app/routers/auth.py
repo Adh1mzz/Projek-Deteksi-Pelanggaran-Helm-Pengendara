@@ -1,4 +1,4 @@
-"""Router autentikasi: Email/Password, Google/Apple OAuth, Refresh Rotation, Logout, & Reset Sandi."""
+﻿"""Router autentikasi: Email/Password, Google/Apple OAuth, Refresh Rotation, Logout, & Reset Sandi."""
 
 import html
 import logging
@@ -171,7 +171,7 @@ def login(payload: LoginRequest, request: Request) -> TokenResponse:
 
     raw_identifier = payload.email.strip().lower()
     admin_username = (settings.admin_username or "admin").strip().lower()
-    admin_email = (settings.admin_email or "admin@cekhelm.id").strip().lower()
+    admin_email = (settings.admin_email or "admin@motocheck.id").strip().lower()
 
     if raw_identifier == admin_username:
         email = admin_email
@@ -194,7 +194,7 @@ def login(payload: LoginRequest, request: Request) -> TokenResponse:
             detail=(
                 "Akun ini terhubung dengan Google/Apple dan belum memiliki kata sandi manual. "
                 "Gunakan \"Lupa kata sandi?\" untuk mengaktifkan kata sandi atau masuk via Google "
-                "lalu buka Profil → Atur Kata Sandi."
+                "lalu buka Profil â†’ Atur Kata Sandi."
             ),
         )
 
@@ -365,34 +365,34 @@ def google_mobile_callback(
     state: str = "",
     error: str = "",
 ) -> HTMLResponse:
-    """Terima callback Google OAuth2 dan arahkan token kembali ke aplikasi CekHelm via cekhelm://auth/google."""
+    """Terima callback Google OAuth2 dan arahkan token kembali ke aplikasi MotoCheck via motocheck://auth/google."""
     def _redirect_html(deep_link: str, title: str, message: str) -> HTMLResponse:
         safe_link = html.escape(deep_link, quote=True)
         body = (
             "<!doctype html><html><head><meta charset='utf-8'/>"
             "<meta name='viewport' content='width=device-width,initial-scale=1'/>"
             f"<meta http-equiv='refresh' content='0;url={safe_link}'/>"
-            "<title>CekHelm Login</title>"
+            "<title>MotoCheck Login</title>"
             "<style>body{font-family:sans-serif;background:#070D1A;color:#F8FAFC;display:flex;"
             "align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;text-align:center}"
             ".card{background:#10192D;border:1px solid #243456;border-radius:16px;padding:24px;max-width:360px}"
             ".btn{display:inline-block;margin-top:16px;padding:12px 20px;background:#2563EB;color:#fff;"
             "text-decoration:none;border-radius:10px;font-weight:700}</style></head><body>"
             f"<div class='card'><h3>{html.escape(title)}</h3><p>{html.escape(message)}</p>"
-            f"<a class='btn' href='{safe_link}'>Kembali ke CekHelm</a></div>"
+            f"<a class='btn' href='{safe_link}'>Kembali ke MotoCheck</a></div>"
             f"<script>window.location.replace({deep_link!r});</script></body></html>"
         )
         return HTMLResponse(content=body, status_code=200)
 
     if error:
         return _redirect_html(
-            f"cekhelm://auth/google?{urlencode({'error': error})}",
+            f"motocheck://auth/google?{urlencode({'error': error})}",
             "Login Dibatalkan",
             f"Google mengembalikan status: {error}",
         )
     if not code or not state:
         return _redirect_html(
-            "cekhelm://auth/google?error=missing_code",
+            "motocheck://auth/google?error=missing_code",
             "Parameter Tidak Lengkap",
             "Kode otorisasi Google tidak ditemukan.",
         )
@@ -420,7 +420,7 @@ def google_mobile_callback(
         id_info = verify_google_id_token(id_tok) if id_tok else verify_google_access_token(acc_tok)
         user = _upsert_google_user(id_info)
         tokens = _issue_tokens(user)
-        deep_link = "cekhelm://auth/google?" + urlencode(
+        deep_link = "motocheck://auth/google?" + urlencode(
             {
                 "access_token": tokens.access_token,
                 "refresh_token": tokens.refresh_token,
@@ -428,15 +428,15 @@ def google_mobile_callback(
         )
         return _redirect_html(
             deep_link,
-            "Login Google Berhasil ✅",
-            "Mengalihkan Anda kembali ke aplikasi CekHelm...",
+            "Login Google Berhasil âœ…",
+            "Mengalihkan Anda kembali ke aplikasi MotoCheck...",
         )
     except Exception as exc:
         logger.warning("Mobile Google OAuth callback gagal: %s", exc)
         return _redirect_html(
-            f"cekhelm://auth/google?{urlencode({'error': 'callback_failed'})}",
+            f"motocheck://auth/google?{urlencode({'error': 'callback_failed'})}",
             "Login Google Gagal",
-            "Silakan kembali ke aplikasi CekHelm dan coba lagi.",
+            "Silakan kembali ke aplikasi MotoCheck dan coba lagi.",
         )
 
 
@@ -534,7 +534,7 @@ def forgot_password(payload: ForgotPasswordRequest, request: Request) -> Dict[st
     if not user:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Alamat email belum terdaftar pada sistem CekHelm. Periksa kembali ejaan email atau daftar akun baru.",
+            detail="Alamat email belum terdaftar pada sistem MotoCheck. Periksa kembali ejaan email atau daftar akun baru.",
         )
 
     expire_minutes = max(5, int(settings.reset_code_expire_minutes or 15))
@@ -564,7 +564,7 @@ def forgot_password(payload: ForgotPasswordRequest, request: Request) -> Dict[st
                 detail=(
                     "Layanan pengiriman email reset kata sandi belum dikonfigurasi di server. "
                     "Hubungi administrator untuk mengatur SMTP Gmail, atau masuk dengan Google "
-                    "lalu buka Profil → Atur Kata Sandi."
+                    "lalu buka Profil â†’ Atur Kata Sandi."
                 ),
             )
         raise HTTPException(

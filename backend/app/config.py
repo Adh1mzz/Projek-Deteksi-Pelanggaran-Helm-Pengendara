@@ -3,6 +3,7 @@
 from pathlib import Path
 from typing import List
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -24,8 +25,18 @@ KNOWN_INSECURE_JWT_PREFIXES = (
 
 class Settings(BaseSettings):
     api_key: str = ""
-    model_path: str = str(BACKEND_DIR.parent / "training" / "weights" / "best.pt")
-    fallback_model: str = "yolo11n.pt"
+    model_path: str = Field(
+        default=str(
+            BACKEND_DIR.parent
+            / "Helm Detection.v1i.yolov11"
+            / "runs_motocheck"
+            / "yolo11s_6cls"
+            / "weights"
+            / "best.pt"
+        ),
+        validation_alias="MODEL_WEIGHTS_PATH",
+    )
+    fallback_model: str = str(BACKEND_DIR / "yolo11s.pt")
     confidence_threshold: float = 0.25
     rider_min_conf: float = 0.40
     helmet_min_conf: float = 0.40
@@ -54,7 +65,7 @@ class Settings(BaseSettings):
 
     # Akun Administrator bawaan (dapat diubah via .env)
     admin_username: str = "admin"
-    admin_email: str = "admin@cekhelm.id"
+    admin_email: str = "admin@motocheck.id"
     admin_password: str = "admin123"
 
     # Keamanan & Operasional

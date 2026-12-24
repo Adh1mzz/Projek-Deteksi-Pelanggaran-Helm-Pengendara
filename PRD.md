@@ -1,5 +1,5 @@
-# Product Requirements Document (PRD)
-## Sistem Deteksi Pelanggar Helm & Plat Nomor — CekHelm (Aplikasi Mobile Android & iOS + Bot Telegram)
+﻿# Product Requirements Document (PRD)
+## Sistem Deteksi Pelanggar Helm & Plat Nomor â€” MotoCheck (Aplikasi Mobile Android & iOS + Bot Telegram)
 
 ---
 
@@ -31,7 +31,7 @@ Dengan memanfaatkan teknologi *Computer Vision* (deteksi objek berbasis **YOLOv1
 
 ## 3. Arsitektur Layar & Alur Pengguna
 
-### 3.1 Aplikasi Mobile Flutter (Android & iOS Only — Portrait)
+### 3.1 Aplikasi Mobile Flutter (Android & iOS Only â€” Portrait)
 1. **Splash Screen**: mengecek sesi token tersimpan (`flutter_secure_storage`) dan mengarahkan ke Beranda atau Halaman Masuk.
 2. **Masuk (`LoginScreen`) & Daftar (`RegisterScreen`)**:
    - Masuk dengan Email & Kata Sandi (+ *Lupa kata sandi?*), **Masuk dengan Google** (`google_sign_in`), dan **Masuk dengan Apple** (`sign_in_with_apple` di iOS).
@@ -75,7 +75,7 @@ Dengan memanfaatkan teknologi *Computer Vision* (deteksi objek berbasis **YOLOv1
 2. **Kualitas Gambar & Pencahayaan**: *Motion blur*, resolusi sangat rendah, atau silau ekstrem dapat menurunkan akurasi deteksi helm dan OCR plat nomor.
 3. **Ketergantungan Jaringan**: Aplikasi mobile dan Bot Telegram membutuhkan koneksi jaringan lokal/internet ke Backend FastAPI.
 4. **Keterbatasan OCR Plat Nomor**: Petugas dapat menggunakan fitur **Ubah Plat** di aplikasi untuk mengoreksi hasil OCR secara manual bila plat kotor/miring.
-5. **Dataset**: Model dilatih menggunakan dataset publik Kaggle (`aneesarom/rider-with-helmet-without-helmet-number-plate`).
+5. **Dataset**: Model dilatih menggunakan dataset Roboflow (`zulfikar-hidayat/helm-detection-1oatw`, `Helm Detection.v1i.yolov11/`) dengan 4 kelas (`with_helmet`, `without_helmet`, `number_plate`, `motorcycle`).
 
 ---
 
@@ -113,7 +113,7 @@ Dengan memanfaatkan teknologi *Computer Vision* (deteksi objek berbasis **YOLOv1
 
 | Komponen | Teknologi / Library | Peran |
 |---|---|---|
-| **Dataset** | Kaggle (`aneesarom/rider-with-helmet-without-helmet-number-plate`) | Data latih, validasi, dan uji kelas `rider`, `with_helmet`, `without_helmet`, `number_plate` |
+| **Dataset** | Roboflow (`zulfikar-hidayat/helm-detection-1oatw`, `Helm Detection.v1i.yolov11/`) | Data latih (`3.660`), validasi (`346`), dan uji (`171`) kelas `with_helmet`, `without_helmet`, `number_plate`, `motorcycle` |
 | **Model Deteksi** | Python, Ultralytics **YOLOv11** (`yolo11n.pt` -> `best.pt`) | Deteksi pengendara, status helm, dan lokasi plat nomor |
 | **OCR** | **EasyOCR** + OpenCV/Pillow | Membaca teks karakter pada area *crop* `number_plate` |
 | **Backend API** | Python, **FastAPI**, Uvicorn, SQLite, `PyJWT`, `bcrypt`, `google-auth` | REST API deteksi, autentikasi JWT/Google/Apple, profil, riwayat, statistik |
@@ -141,5 +141,5 @@ Dengan memanfaatkan teknologi *Computer Vision* (deteksi objek berbasis **YOLOv1
 | **Akurasi Deteksi Helm** | `mAP@0.5` pada data validasi/uji untuk kelas `with_helmet` & `without_helmet` | >= 75% |
 | **Akurasi Deteksi Plat** | `mAP@0.5` untuk kelas `number_plate` | >= 75% |
 | **Keterbacaan OCR Plat** | Persentase plat nomor yang terbaca benar atau mendekati benar pada foto jelas | >= 60% pada gambar dengan plat jelas |
-| **Kecepatan Respon End-to-End** | Waktu total dari client mengirim foto hingga menerima respon JSON dari backend (jaringan lokal) | <= 3–5 detik per gambar (CPU) / <= 1–2 detik (GPU) |
+| **Kecepatan Respon End-to-End** | Waktu total dari client mengirim foto hingga menerima respon JSON dari backend (jaringan lokal) | <= 3â€“5 detik per gambar (CPU) / <= 1â€“2 detik (GPU) |
 | **Reliabilitas Multi-Client** | Konsistensi hasil deteksi antara Flutter dan Bot Telegram untuk foto yang sama | 100% konsisten (karena memanggil backend & model yang sama) |

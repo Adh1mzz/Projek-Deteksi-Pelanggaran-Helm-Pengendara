@@ -53,8 +53,8 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(
-    title="API Deteksi Pelanggar Helm & Plat Nomor",
-    description="Backend terpusat (YOLOv11 + OCR) untuk Aplikasi Mobile Flutter dan Bot Telegram.",
+    title="MotoCheck API — Deteksi Pelanggar Helm & Plat Nomor",
+    description="Backend terpusat MotoCheck (YOLOv11 + OCR) untuk Aplikasi Mobile Flutter dan Bot Telegram.",
     version="2.0.0",
     lifespan=lifespan,
 )
@@ -197,6 +197,18 @@ def health_check() -> HealthResponse:
     )
 
 
+@app.get("/health/google", tags=["System"])
+def health_google_auth() -> Dict[str, Any]:
+    """Cek apakah konfigurasi Google OAuth backend sudah terisi tanpa membocorkan nilainya."""
+    web_client_id = (getattr(settings, "google_web_client_id", "") or "").strip()
+    allowed_raw = (getattr(settings, "google_allowed_client_ids", "") or "").strip()
+    return {
+        "status": "ok" if web_client_id else "unconfigured",
+        "google_web_client_id_configured": bool(web_client_id),
+        "allowed_client_ids_count": len([x for x in allowed_raw.split(",") if x.strip()]) if allowed_raw else (1 if web_client_id else 0),
+    }
+
+
 @app.post(
     "/detect",
     response_model=DetectResponse,
@@ -247,6 +259,18 @@ async def detect_helmet_and_plate(
         plate_confidence=summary["plate_confidence"],
         processing_time_ms=elapsed_ms,
     )
+
+
+@app.get("/health/google", tags=["System"])
+def health_google_auth() -> Dict[str, Any]:
+    """Cek apakah konfigurasi Google OAuth backend sudah terisi tanpa membocorkan nilainya."""
+    web_client_id = (getattr(settings, "google_web_client_id", "") or "").strip()
+    allowed_raw = (getattr(settings, "google_allowed_client_ids", "") or "").strip()
+    return {
+        "status": "ok" if web_client_id else "unconfigured",
+        "google_web_client_id_configured": bool(web_client_id),
+        "allowed_client_ids_count": len([x for x in allowed_raw.split(",") if x.strip()]) if allowed_raw else (1 if web_client_id else 0),
+    }
 
 
 @app.post(

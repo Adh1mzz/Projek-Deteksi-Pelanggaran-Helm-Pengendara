@@ -1,7 +1,7 @@
-# Kebijakan Keamanan (Security Policy) — CekHelm
+# Kebijakan Keamanan (Security Policy) — MotoCheck
 
 ## Melaporkan Kerentanan
-Apabila Anda menemukan celah keamanan pada proyek **CekHelm** (`backend/`, `flutter_app/`, atau `telegram_bot/`), harap **tidak** membuka *issue* publik berisi detail eksploit atau kredensial.
+Apabila Anda menemukan celah keamanan pada proyek **MotoCheck** (`backend/`, `flutter_app/`, atau `telegram_bot/`), harap **tidak** membuka *issue* publik berisi detail eksploit atau kredensial.
 Laporkan secara privat kepada pemilik repositori dengan menyertakan:
 1. Deskripsi singkat kerentanan dan dampak potensial.
 2. Langkah reproduksi yang aman (tanpa menyertakan data pengguna asli atau token produksi).

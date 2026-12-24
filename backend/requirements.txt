@@ -11,5 +11,6 @@ easyocr~=1.7.2
 opencv-python-headless~=5.1.0.95
 pillow~=12.3.0
 numpy~=2.4.6
+PyYAML~=6.0.3
 pytest~=9.2.0
 httpx~=0.28.1

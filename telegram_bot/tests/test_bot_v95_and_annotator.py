@@ -30,7 +30,7 @@ def test_keyboards_emit_bot_api_v95_colored_styles():
     styles = {b["text"]: b.get("style") for b in flat}
     assert all(b.get("style") in {"primary", "success", "danger"} for b in flat), styles
     assert styles["📷 Deteksi Foto"] == "primary"
-    assert styles["📱 Buka Aplikasi CekHelm"] == "success"
+    assert styles["📱 Buka Aplikasi MotoCheck"] == "success"
     assert styles["🔗 Hubungkan Akun"] == "primary"
     assert styles["📊 Statistik Saya"] == "primary"
     assert styles["ℹ️ Bantuan"] == "success"
