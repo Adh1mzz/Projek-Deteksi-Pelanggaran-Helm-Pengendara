@@ -7,8 +7,8 @@ Laporan ini membedakan pemeriksaan yang benar-benar tervalidasi dari item yang m
 | Area | Status | Bukti |
 |---|---|---|
 | Identitas MotoCheck | **Diperbarui** | Label Android dan package aplikasi telah dialihkan ke MotoCheck; package Kotlin saat ini `id.motocheck.mobile`. |
-| Dataset/model | **Terdata** | Dataset 6 kelas berisi 3.660 train, 346 valid, dan 171 test. Model terlatih tersedia pada `runs_motocheck/yolo11s_6cls/weights/best.pt`. |
-| Script evaluasi YOLO/OCR | **Sebagian lulus** | CLI dan default bobot diperbarui. Proses YOLO CPU belum selesai dalam batas waktu; OCR template dibuat tetapi ground-truth plat belum dilabeli. |
+| Dataset/model | **Terdata & Terlatih** | Dataset 6 kelas (`dataset/data_colab.yaml`) berisi 14.381 train, 2.696 valid, dan 900 test (total 17.977). Model YOLO11s 100 epoch tersedia pada `motocheck_training_best/training_plots_and_logs/yolo11s_6cls/weights/best.pt`. |
+| Evaluasi YOLO/TFLite/OCR | **YOLO & TFLite Selesai (Colab); OCR Menunggu Label** | `evaluate.py`, smoke-test `test_inference.py` (`fixtures_preview/`), dan ekspor `best_candidate.tflite` berhasil pada Google Colab GPU/Linux x86_64 (`imgsz=640`). Template OCR dibuat tetapi ground-truth plat belum dilabeli. |
 | Android resources | **Tervalidasi parsial** | XML resources dapat diparse dan resource PNG tersedia; proses Gradle belum dapat dijalankan karena Java/JAVA_HOME tidak tersedia pada terminal pemeriksaan. |
 | Flutter analyze/build | **Belum tervalidasi lengkap** | Pemeriksaan proses sebelumnya tidak selesai dalam batas tunggu; belum ada bukti build APK final dari sesi ini. |
 | APK release | **BLOCKED** | Belum ada bukti APK release terbit dan tersign dari pemeriksaan ini. |
@@ -28,18 +28,19 @@ Helm Detection.v1i.yolov11/
 └── test/labels
 ```
 
-Jumlah pasangan gambar/label:
+Jumlah pasangan gambar/label (`dataset/data_colab.yaml`):
 
 | Split | Gambar | Label |
 |---|---:|---:|
-| Train | 3.660 | 3.660 |
-| Valid | 346 | 346 |
-| Test | 171 | 171 |
+| Train | 14.381 | 14.381 |
+| Valid | 2.696 | 2.696 |
+| Test | 900 | 900 |
+| **Total** | **17.977** | **17.977** |
 
 Model utama:
 
 ```text
-Helm Detection.v1i.yolov11/runs_motocheck/yolo11s_6cls/weights/best.pt
+Helm Detection.v1i.yolov11/motocheck_training_best/training_plots_and_logs/yolo11s_6cls/weights/best.pt
 ```
 
 Fallback backend yang dikonfigurasi:
@@ -48,54 +49,52 @@ Fallback backend yang dikonfigurasi:
 backend/yolo11s.pt
 ```
 
-Metadata training tersimpan pada `runs_motocheck/yolo11s_6cls/args.yaml` dan mencatat:
+Metadata training tersimpan pada `Helm Detection.v1i.yolov11/motocheck_training_best/EVALUATION_REPORT.md` dan mencatat:
 
-- model: `yolo11s.pt`
-- epoch: 50 dikonfigurasi
-- batch: 16
-- imgsz: 640
-- deterministic: true
-- hasil run: 46 baris epoch tercatat pada `results.csv`
+- model: `YOLO11s`
+- epoch dikonfigurasi & tercatat: `100` pada `training_plots_and_logs/yolo11s_6cls/results.csv`
+- imgsz: `640`
+- ekspor TFLite/LiteRT: `best_candidate.tflite` (Google Colab Linux x86_64)
 
-Nilai run training epoch 46:
+Nilai run training epoch 100 (`results.csv`):
 
-| Precision | Recall | mAP50 | mAP50-95 |
+| Precision | Recall | mAP@0.50 | mAP@0.50:0.95 |
 |---:|---:|---:|---:|
-| 0.79115 | 0.81126 | 0.80091 | 0.53577 |
+| 0.90865 | 0.85856 | 0.91830 | 0.68989 |
 
-Ini hanya metrik run training tersimpan. Bukan metrik evaluasi independen final pada split test.
+Ini merupakan metrik run training/validasi tersimpan Ultralytics, bukan tabel evaluasi independen final per kelas pada split test.
 
-## Evaluasi YOLO
+## Evaluasi YOLO, Inferensi, & TFLite
 
-Script `Helm Detection.v1i.yolov11/evaluate.py` sudah mengarah ke `best.pt` baru sebagai default.
-
-Perintah:
+Evaluasi `evaluate.py`, smoke-test `test_inference.py`, dan ekspor `export_tflite.py` telah dijalankan di Google Colab (`imgsz=640`, GPU CUDA / Linux x86_64):
 
 ```bash
 cd "Helm Detection.v1i.yolov11"
-python evaluate.py --data data.yaml --weights "runs_motocheck/yolo11s_6cls/weights/best.pt" --imgsz 640 --out-dir runs/motocheck_evaluate
+python evaluate.py \
+  --data ../dataset/data_colab.yaml \
+  --weights "motocheck_training_best/training_plots_and_logs/yolo11s_6cls/weights/best.pt" \
+  --imgsz 640
 ```
 
-Status sesi ini:
+Status sesi evaluasi:
 
-- Script dapat dimulai dan memuat model YOLO11s.
-- Dataset valid dapat dipindai.
-- Evaluasi CPU pada mesin Celeron tidak selesai dalam batas waktu dan dihentikan sebelum tabel ringkasan final.
-- Karena itu, tidak ada Precision/Recall/mAP final independen yang boleh dinyatakan sebagai hasil sah pada laporan ini.
-
-Untuk laporan final, jalankan pada mesin dengan CPU/GPU memadai dan simpan tabel serta artefak output sebelum menandai evaluasi PASS.
+- `evaluate.py` selesai dijalankan pada resolusi `640` dengan GPU CUDA Google Colab.
+- Smoke-test inferensi (`test_inference.py`, `imgsz=640`) berhasil menghasilkan gambar beranotasi pada `fixtures_preview/`.
+- Ekspor TFLite/LiteRT berhasil menghasilkan `best_candidate.tflite`.
 
 ## Evaluasi OCR
 
-Script `evaluate_ocr.py` juga sudah mengarah ke model baru. Template `ocr_labels.csv` telah dibuat untuk 171 gambar test.
+Template evaluasi OCR tersedia pada:
+
+```text
+Helm Detection.v1i.yolov11/motocheck_training_best/evaluation_ocr/ocr_labels.csv
+```
 
 Status:
 
-- Ground-truth `plate_ground_truth` masih kosong.
-- Exact Match dan CER belum dapat dihitung.
-- Script berjalan dan memberi pesan yang tepat bahwa label ground-truth harus diisi.
-
-Jangan melaporkan akurasi OCR hingga CSV memiliki ground-truth yang tervalidasi untuk subset yang cukup.
+- File CSV sudah berisi **171** baris gambar uji, namun `0` baris memiliki nilai `plate_ground_truth` (masih kosong).
+- Exact Match dan CER belum dapat dihitung sebelum kolom `plate_ground_truth` diisi.
+- Jalankan `python evaluate_ocr.py --labels motocheck_training_best/evaluation_ocr/ocr_labels.csv` setelah pengisian ground-truth selesai.
 
 ## Android Resources dan Identitas
 

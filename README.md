@@ -5,23 +5,21 @@ Dengan arsitektur **Single Backend, Multi Client**.
 
 ## Komponen
 
-1. **Backend FastAPI**: menjalankan model deteksi objek **YOLOv11s** (`Helm Detection.v1i.yolov11/runs_motocheck/yolos11s_6cls/weights/best.pt`), asosiasi pengendara, helm, dan plat nomor, OCR TNKB berbasis EasyOCR, pemetaan wilayah plat, autentikasi (Email/Password, Google OAuth 2.0, Apple Sign-In), rotasi refresh token, rate limit, dan riwayat SQLite..
+1. **Backend FastAPI**: menjalankan model deteksi objek **YOLOv11s** (`Helm Detection.v1i.yolov11/motocheck_training_best/training_plots_and_logs/yolo11s_6cls/weights/best.pt`), asosiasi pengendara, helm, dan plat nomor, OCR TNKB berbasis EasyOCR, pemetaan wilayah plat, autentikasi (Email/Password, Google OAuth 2.0, Apple Sign-In), rotasi refresh token, rate limit, dan riwayat SQLite.
 2. **Aplikasi Mobile Flutter (`flutter_app/`, khusus Android & iOS)**: antarmuka portrait untuk penggunaan lapangan dengan 4 tab (Beranda, Deteksi, Riwayat, Profil), kartu plat TNKB, ringkasan multi-pengendara, koreksi plat manual, ekspor CSV, dan Mode Terang/Gelap.
    - Unduh rilis APK resmi: [GitHub Release](https://github.com/Adh1mzz/Projek-Deteksi-Pelanggaran-Helm-Pengendara/releases)
 3. **Bot Telegram (`telegram_bot/`)**: menerima foto dari chat Telegram, memanggil endpoint `POST /detect` pada backend yang sama, membalas ringkasan dan gambar beranotasi, serta mendukung penautan akun via OTP (`/hubungkan`).
 
 ## Dataset MotoCheck
 
-Dataset aktif berada di `Helm Detection.v1i.yolov11/` dan dikonfigurasi oleh `data.yaml`.
+Dataset training 6 kelas mengacu pada `dataset/data_colab.yaml` (dengan aset lokal di `Helm Detection.v1i.yolov11/`):
 
-| Split | Gambar |
-|---|---:|
-| Train | 3.660 |
-| Valid | 346 |
-| Test | 171 |
-| **Total** | **4.177** |
-
-Semua split memiliki pasangan gambar dan label yang berjumlah sama.
+| Split | Gambar | Label |
+|---|---:|---:|
+| Train | 14.381 | 14.381 |
+| Valid | 2.696 | 2.696 |
+| Test | 900 | 900 |
+| **Total** | **17.977** | **17.977** |
 
 Dataset memakai 6 kelas kanonik:
 
@@ -41,38 +39,54 @@ Catatan: metadata dataset menyatakan kelas `rider`, `spion`, dan beberapa kelas 
 Model utama yang digunakan backend:
 
 ```text
-Helm Detection.v1i.yolov11/runs_motocheck/yolo11s_6cls/weights/best.pt
+Helm Detection.v1i.yolov11/motocheck_training_best/training_plots_and_logs/yolo11s_6cls/weights/best.pt
 ```
 
-Konfigurasi training yang tersimpan di `runs_motocheck/yolo11s_6cls/args.yaml` memakai:
+Ringkasan training yang tercatat pada `Helm Detection.v1i.yolov11/motocheck_training_best/EVALUATION_REPORT.md`:
 
 - Arsitektur: YOLO11s
-- Epoch terkonfigurasi: 50
-- Ukuran inferensi training: 640
-- Batch: 16
-- Deterministic: aktif
-- Dataset: `Helm Detection.v1i.yolov11/data.yaml`
+- Epoch dikonfigurasi & tercatat: 100 (`training_plots_and_logs/yolo11s_6cls/results.csv`)
+- Resolusi training: 640
+- Dataset: `dataset/data_colab.yaml`
+- Ekspor TFLite/LiteRT: `best_candidate.tflite` (berhasil pada Google Colab Linux x86_64)
 
-Training run memiliki 46 baris epoch pada `results.csv` (bukan 50 epoch tercatat), dengan nilai evaluasi training terakhir pada:
+Nilai baris terakhir `results.csv` (epoch 100):
 
-| Epoch | Precision | Recall | mAP50 | mAP50-95 |
+| Epoch | Precision | Recall | mAP@0.50 | mAP@0.50:0.95 |
 |---|---:|---:|---:|---:|
-| 46 | 0.79115 | 0.81126 | 0.80091 | 0.53577 |
+| 100 | 0.90865 | 0.85856 | 0.91830 | 0.68989 |
 
-Nilai ini merupakan metrik run training yang tersimpan, bukan hasil evaluasi independen pada split test.
+Nilai ini merupakan metrik run training/validasi yang tersimpan Ultralytics, bukan tabel evaluasi independen final pada split test dari `evaluate.py`.
 
-## Evaluasi YOLO
+## Evaluasi YOLO, Smoke Test, & Ekspor
 
-Script evaluasi:
+Script evaluasi dijalankan pada resolusi `640` menggunakan GPU CUDA Google Colab:
 
 ```bash
 cd "Helm Detection.v1i.yolov11"
-python evaluate.py --data data.yaml --weights "runs_motocheck/yolo11s_6cls/weights/best.pt" --imgsz 640 --out-dir runs/motocheck_evaluate
+python evaluate.py \
+  --data ../dataset/data_colab.yaml \
+  --weights "motocheck_training_best/training_plots_and_logs/yolo11s_6cls/weights/best.pt" \
+  --imgsz 640
 ```
 
-Script menjalankan validasi pada split `val` dan `test`, lalu mencetak Precision, Recall, mAP50, dan mAP50-95.
+Uji inferensi smoke test (`imgsz=640`) berhasil menghasilkan gambar beranotasi pada `fixtures_preview/`:
 
-Pada mesin saat ini evaluasi CPU lengkap tidak dianggap selesai karena proses dihentikan oleh batas waktu lingkungan; log Ultralytics hanya mencapai pemindaian dataset dan estimasi waktu yang tidak praktis untuk CPU Celeron. Jangan menulis metrik evaluasi ulang sebagai hasil final sebelum proses mencapai tabel ringkasan model.
+```bash
+cd "Helm Detection.v1i.yolov11"
+python test_inference.py \
+  --weights "motocheck_training_best/training_plots_and_logs/yolo11s_6cls/weights/best.pt" \
+  --source ../tests/fixtures \
+  --save-dir outputs/fixtures_preview
+```
+
+Ekspor TFLite (`best_candidate.tflite`):
+
+```bash
+cd "Helm Detection.v1i.yolov11"
+python export_tflite.py \
+  --weights "motocheck_training_best/training_plots_and_logs/yolo11s_6cls/weights/best.pt"
+```
 
 ## Evaluasi OCR
 
@@ -98,7 +112,7 @@ python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 Konfigurasi model utama dibaca dari `MODEL_WEIGHTS_PATH`. Contoh:
 
 ```env
-MODEL_WEIGHTS_PATH=../Helm Detection.v1i.yolov11/runs_motocheck/yolo11s_6cls/weights/best.pt
+MODEL_WEIGHTS_PATH=../Helm Detection.v1i.yolov11/motocheck_training_best/training_plots_and_logs/yolo11s_6cls/weights/best.pt
 FALLBACK_MODEL=yolo11s.pt
 ```
 
