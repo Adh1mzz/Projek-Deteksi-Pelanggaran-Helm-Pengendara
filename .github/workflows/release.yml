@@ -66,8 +66,9 @@ jobs:
             echo "::error::Secret ANDROID_KEYSTORE_BASE64, ANDROID_KEY_PROPERTIES, dan DART_DEFINES_RELEASE_JSON wajib diisi di GitHub Actions Secrets."
             exit 1
           fi
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > flutter_app/android/app/motocheck-release.jks
-          printf '%s\n' "$ANDROID_KEY_PROPERTIES" > flutter_app/android/key.properties
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n' | base64 --decode > flutter_app/android/app/motocheck-release.jks
+          cp flutter_app/android/app/motocheck-release.jks flutter_app/android/app/cekhelm-release.jks
+          printf '%s\n' "$ANDROID_KEY_PROPERTIES" | tr -d '\r' > flutter_app/android/key.properties
           printf '%s\n' "$DART_DEFINES_RELEASE_JSON" > flutter_app/dart_defines.release.json
 
       - name: Jalankan tes dan build APK release
@@ -98,5 +99,6 @@ jobs:
         if: always()
         run: |
           rm -f flutter_app/android/app/motocheck-release.jks
+          rm -f flutter_app/android/app/cekhelm-release.jks
           rm -f flutter_app/android/key.properties
           rm -f flutter_app/dart_defines.release.json
