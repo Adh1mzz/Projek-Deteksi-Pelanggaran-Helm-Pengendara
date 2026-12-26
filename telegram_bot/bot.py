@@ -8,9 +8,9 @@ from typing import Any, Dict, Optional
 
 import httpx
 from dotenv import load_dotenv
-from telegram import MenuButtonCommands, Message, Update
-from telegram.error import BadRequest
-from telegram.ext import (
+from telegram import MenuButtonCommands, Message, Update  # type: ignore[import-not-found]
+from telegram.error import BadRequest  # type: ignore[import-not-found]
+from telegram.ext import (  # type: ignore[import-not-found]
     Application,
     CallbackQueryHandler,
     CommandHandler,
