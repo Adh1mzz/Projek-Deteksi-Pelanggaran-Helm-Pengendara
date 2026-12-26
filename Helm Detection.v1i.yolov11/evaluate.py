@@ -13,7 +13,7 @@ except ModuleNotFoundError as exc:
 
 HERE = Path(__file__).resolve().parent
 DEFAULT_DATA_YAML = HERE / "data.yaml"
-DEFAULT_WEIGHTS = HERE / "runs_motocheck" / "yolo11s_6cls" / "weights" / "best.pt"
+DEFAULT_WEIGHTS = HERE / "training_plots_and_logs" / "yolo11s_6cls" / "weights" / "best.pt"
 DEFAULT_EVAL_DIR = HERE / "runs" / "helmet_yolo11s"
 
 

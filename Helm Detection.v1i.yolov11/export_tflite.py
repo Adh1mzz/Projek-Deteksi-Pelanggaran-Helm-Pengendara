@@ -7,7 +7,7 @@ from pathlib import Path
 from ultralytics import YOLO
 
 HERE = Path(__file__).resolve().parent
-DEFAULT_WEIGHTS = HERE / "runs_motocheck" / "yolo11s_6cls" / "weights" / "best.pt"
+DEFAULT_WEIGHTS = HERE / "training_plots_and_logs" / "yolo11s_6cls" / "weights" / "best.pt"
 DEFAULT_EXPORT_DIR = HERE / "exports"
 
 

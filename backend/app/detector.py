@@ -19,7 +19,12 @@ logger = logging.getLogger(__name__)
 
 def resolve_inference_imgsz() -> int:
     """Baca imgsz dari metadata args.yaml Helm Detection.v1i.yolov11 terbaru bila ada, jika tidak pakai settings."""
-    runs_dir = BACKEND_DIR.parent / "Helm Detection.v1i.yolov11" / "runs_motocheck"
+    runs_dir = (
+        BACKEND_DIR.parent
+        / "Helm Detection.v1i.yolov11"
+        / "motocheck_training_best"
+        / "training_plots_and_logs"
+    )
     if runs_dir.exists():
         args_files = sorted(
             runs_dir.glob("*/args.yaml"),

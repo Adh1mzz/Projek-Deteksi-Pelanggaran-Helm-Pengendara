@@ -3,7 +3,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart'
-    show Clipboard, ClipboardData, SystemUiOverlayStyle;
+    show Clipboard, ClipboardData, MethodChannel, SystemUiOverlayStyle;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
@@ -164,6 +164,18 @@ class _LoginScreenState extends State<LoginScreen>
                 },
                 child: const Text('Salin SHA-1'),
               ),
+            TextButton(
+              onPressed: () async {
+                Navigator.of(ctx).pop();
+                const ch = MethodChannel('id.cekhelm.mobile/oauth');
+                try {
+                  await ch.invokeMethod<bool>('openExternalUrl', {
+                    'url': 'https://penilangan.ilhams.my.id/api/v1/auth/google/mobile-start',
+                  });
+                } catch (_) {}
+              },
+              child: const Text('Masuk via Browser'),
+            ),
             FilledButton(
               onPressed: () => Navigator.of(ctx).pop(),
               child: const Text('Mengerti'),

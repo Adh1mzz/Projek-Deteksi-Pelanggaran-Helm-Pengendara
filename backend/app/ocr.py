@@ -1,4 +1,4 @@
-]9k im n '"""Modul OCR TNKB dengan allowlist, pengurutan baris/kolom, normalisasi, dan koreksi posisi."""
+"""Modul OCR TNKB dengan allowlist, pengurutan baris/kolom, normalisasi, dan koreksi posisi."""
 
 import re
 from dataclasses import dataclass
@@ -193,6 +193,8 @@ class PlateOCRService:
         if crop_bgr is None or crop_bgr.size == 0:
             return OCRPlateResult(text="", confidence=0.0, valid=False)
         self.load()
+        if self._reader is None:
+            return OCRPlateResult(text="", confidence=0.0, valid=False)
         processed = self.preprocess(crop_bgr)
         results = self._reader.readtext(
             processed,

@@ -20,7 +20,7 @@ RUN python -m pip install --upgrade --no-cache-dir pip setuptools wheel \
 
 COPY backend/app /app/backend/app
 COPY backend/yolo11s.pt /app/backend/yolo11s.pt
-COPY ["Helm Detection.v1i.yolov11/runs_motocheck/yolo11s_6cls/weights/best.pt", "/app/Helm Detection.v1i.yolov11/runs_motocheck/yolo11s_6cls/weights/best.pt"]
+COPY ["/Helm Detection.v1i.yolov11/motocheck_training_best/training_plots_and_logs/yolo11s_6cls/weights/best.pt", "/app/Helm Detection.v1i.yolov11/motocheck_training_best/training_plots_and_logs/yolo11s_6cls/weights/best.pt"]
 
 RUN groupadd --gid 10001 appuser \
     && useradd --uid 10001 --gid appuser --create-home --shell /bin/bash appuser \

@@ -10,7 +10,7 @@ from ultralytics import YOLO
 
 HERE = Path(__file__).resolve().parent
 DEFAULT_DATA_YAML = HERE / "data.yaml"
-DEFAULT_RUNS_DIR = HERE / "runs_motocheck"
+DEFAULT_RUNS_DIR = HERE / "training_plots_and_logs"
 PROJECT_ROOT = HERE.parent
 
 
@@ -110,7 +110,7 @@ def main() -> None:
     best_pt = save_dir / "weights" / "best.pt"
     eval_model = YOLO(str(best_pt)) if best_pt.exists() else model
     if best_pt.exists():
-        final_pt = HERE / "runs_motocheck" / args.name / "weights" / "best.pt"
+        final_pt = HERE / "training_plots_and_logs" / args.name / "weights" / "best.pt"
         final_pt.parent.mkdir(parents=True, exist_ok=True)
         if best_pt.resolve() != final_pt.resolve():
             shutil.copy2(best_pt, final_pt)

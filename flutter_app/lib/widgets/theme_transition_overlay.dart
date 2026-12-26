@@ -100,7 +100,15 @@ class _ThemeTransitionScopeState extends State<ThemeTransitionScope>
 
     ui.Image? captured;
     try {
-      final renderObj = _boundaryKey.currentContext?.findRenderObject();
+      var renderObj = _boundaryKey.currentContext?.findRenderObject();
+      if (renderObj is RenderRepaintBoundary && renderObj.debugNeedsPaint) {
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted) {
+          applyTheme();
+          return;
+        }
+        renderObj = _boundaryKey.currentContext?.findRenderObject();
+      }
       if (renderObj is RenderRepaintBoundary &&
           renderObj.hasSize &&
           !renderObj.debugNeedsPaint) {

@@ -26,9 +26,9 @@ dataset/raw/
 dataset/processed/
 *.pt
 *.onnx
-!Helm Detection.v1i.yolov11/runs_motocheck/yolo11s_6cls/weights/best.pt
-runs_motocheck/
-Helm Detection.v1i.yolov11/runs_motocheck/*/weights/
+!Helm Detection.v1i.yolov11/training_plots_and_logs/yolo11s_6cls/weights/best.pt
+training_plots_and_logs/
+Helm Detection.v1i.yolov11/training_plots_and_logs/*/weights/
 
 # Flutter
 flutter_app/build/

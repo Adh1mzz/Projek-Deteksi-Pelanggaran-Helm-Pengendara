@@ -13,10 +13,10 @@ HERE = Path(__file__).resolve().parent
 ROOT_DIR = HERE.parent
 sys.path.insert(0, str(ROOT_DIR / "backend"))
 
-from app.ocr import PlateOCRService, normalize_and_validate_tnkb  # noqa: E402
+from app.ocr import PlateOCRService, normalize_and_validate_tnkb  # noqa: E402  # type: ignore[import-not-found]
 
 DEFAULT_TEST_IMAGES = HERE / "test" / "images"
-DEFAULT_WEIGHTS = HERE / "runs_motocheck" / "yolo11s_6cls" / "weights" / "best.pt"
+DEFAULT_WEIGHTS = HERE / "training_plots_and_logs" / "yolo11s_6cls" / "weights" / "best.pt"
 DEFAULT_LABELS_CSV = HERE / "ocr_labels.csv"
 
 
@@ -95,20 +95,21 @@ def main() -> None:
         if img is None:
             continue
 
-        res = model.predict(source=img, conf=0.25, imgsz=args.imgsz, verbose=False)[0]
+        preds = model.predict(source=img, conf=0.25, imgsz=args.imgsz, verbose=False)
+        if not preds:
+            continue
+        res = preds[0]
         names = res.names if isinstance(res.names, dict) else {}
         h, w = img.shape[:2]
 
         best_pred = ""
         best_conf = -1.0
         if res.boxes is not None:
-            for box in res.boxes:
-                if len(box.cls) == 0 or len(box.conf) == 0 or len(box.xyxy) == 0:
-                    continue
-                lbl = str(names.get(int(box.cls[0]), ""))
-                conf = float(box.conf[0])
+            for i in range(len(res.boxes)):
+                lbl = str(names.get(int(res.boxes.cls[i]), ""))
+                conf = float(res.boxes.conf[i])
                 if lbl == "number_plate" and conf > best_conf:
-                    x1, y1, x2, y2 = [int(v) for v in box.xyxy[0].tolist()]
+                    x1, y1, x2, y2 = [int(v) for v in res.boxes.xyxy[i].tolist()]
                     crop = img[max(0, y1):min(h, y2), max(0, x1):min(w, x2)]
                     best_pred = ocr.read_plate(crop)
                     best_conf = conf

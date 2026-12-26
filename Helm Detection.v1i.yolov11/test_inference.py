@@ -2,12 +2,13 @@
 
 import argparse
 from pathlib import Path
+from typing import Any
 
 import cv2
 from ultralytics import YOLO
 
 HERE = Path(__file__).resolve().parent
-DEFAULT_WEIGHTS = HERE / "runs_motocheck" / "yolo11s_6cls" / "weights" / "best.pt"
+DEFAULT_WEIGHTS = HERE / "motocheck_training_best" / "training_plots_and_logs" / "yolo11s_6cls" / "weights" / "best.pt"
 DEFAULT_SOURCE = HERE / "test" / "images"
 DEFAULT_OUT_DIR = HERE / "outputs" / "test_inference"
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
@@ -57,14 +58,20 @@ def main() -> None:
         img = cv2.imread(str(img_path))
         if img is None:
             continue
-        res = model.predict(source=img, conf=args.conf, imgsz=args.imgsz, verbose=False)[0]
+        preds = model.predict(source=img, conf=args.conf, imgsz=args.imgsz, verbose=False)
+        if not preds:
+            continue
+        res: Any = preds[0]
         names = res.names if isinstance(res.names, dict) else {}
-        if res.boxes is not None:
-            for box in res.boxes:
-                cls_id = int(box.cls[0])
+        boxes: Any = res.boxes
+        if boxes is not None:
+            for cls_val, conf_val, coords in zip(
+                boxes.cls.tolist(), boxes.conf.tolist(), boxes.xyxy.tolist()
+            ):
+                cls_id = int(cls_val)
                 label = str(names.get(cls_id, cls_id))
-                conf = float(box.conf[0])
-                x1, y1, x2, y2 = map(int, box.xyxy[0].tolist())
+                conf = float(conf_val)
+                x1, y1, x2, y2 = map(int, coords)
                 color = CLASS_COLORS.get(label, (200, 200, 200))
                 cv2.rectangle(img, (x1, y1), (x2, y2), color, 2)
                 cv2.putText(

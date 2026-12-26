@@ -29,7 +29,8 @@ class Settings(BaseSettings):
         default=str(
             BACKEND_DIR.parent
             / "Helm Detection.v1i.yolov11"
-            / "runs_motocheck"
+            / "motocheck_training_best"
+            / "training_plots_and_logs"
             / "yolo11s_6cls"
             / "weights"
             / "best.pt"
