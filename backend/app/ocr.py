@@ -1,4 +1,4 @@
-"""Modul OCR TNKB dengan allowlist, pengurutan baris/kolom, normalisasi, dan koreksi posisi."""
+]9k im n '"""Modul OCR TNKB dengan allowlist, pengurutan baris/kolom, normalisasi, dan koreksi posisi."""
 
 import re
 from dataclasses import dataclass
