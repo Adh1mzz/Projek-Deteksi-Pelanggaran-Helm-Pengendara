@@ -521,5 +521,7 @@ class HelmetPlateDetector:
         self.last_gemini_result = verified
         if verified is not None:
             helmet_status, plate_numbers = verified.helmet_status, verified.plate_numbers
+            if verified.updated_detections is not None:
+                final_detections = verified.updated_detections
 
         return final_detections, plate_numbers, helmet_status

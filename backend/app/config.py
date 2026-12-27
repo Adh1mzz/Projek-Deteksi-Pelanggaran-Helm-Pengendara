@@ -52,7 +52,8 @@ class Settings(BaseSettings):
     ocr_languages: str = "en"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
-    gemini_verify_always: bool = False
+    gemini_fallback_model: str = "gemini-3.1-flash-lite"
+    gemini_verify_always: bool = True
     telegram_bot_username: str = "DeteksiPelanggaran_bot"
     host: str = "0.0.0.0"
     port: int = 8000
