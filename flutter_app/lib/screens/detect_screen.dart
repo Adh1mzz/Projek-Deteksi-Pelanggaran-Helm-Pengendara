@@ -15,6 +15,7 @@ import '../models/detection_model.dart';
 import '../providers/auth_provider.dart';
 import '../providers/detection_provider.dart';
 import '../providers/locale_provider.dart';
+import '../services/detection_image_service.dart';
 import '../widgets/bounding_box_painter.dart';
 import '../widgets/scanning_laser_overlay.dart';
 import '../widgets/tnkb_plate_card.dart';
@@ -52,6 +53,7 @@ class DetectScreen extends StatefulWidget {
 class _DetectScreenState extends State<DetectScreen> {
   late final ImagePicker _picker = widget.imagePicker ?? ImagePicker();
   bool _showBoxes = true;
+  bool _isSavingPhoto = false;
   int _lastHandledNonce = 0;
 
   @override
@@ -282,6 +284,142 @@ class _DetectScreenState extends State<DetectScreen> {
     }
   }
 
+  Future<void> _saveCurrentPhoto(
+    Uint8List imageBytes,
+    DetectionRecord? record, {
+    bool? forceAnnotated,
+  }) async {
+    if (_isSavingPhoto || !mounted) return;
+    final isEn = AppStrings.of(context, listen: false).isEn;
+    final hasBoxes = record != null && record.boxes.isNotEmpty;
+
+    bool saveAfter;
+    if (forceAnnotated != null) {
+      saveAfter = forceAnnotated && hasBoxes;
+    } else if (hasBoxes && !_showBoxes) {
+      // Saat Kotak Aktif dimatikan, beri pilihan jelas: simpan hasil deteksi (After) atau foto asli (Before)
+      final choice = await showModalBottomSheet<bool>(
+        context: context,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        builder: (sheetCtx) {
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade400,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    isEn ? 'Choose Photo to Save' : 'Pilih Versi Foto untuk Disimpan',
+                    style: Theme.of(sheetCtx).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    isEn
+                        ? 'Detection boxes are currently hidden. Choose whether to save the annotated detection image (After) or the original photo (Before).'
+                        : 'Kotak deteksi sedang dimatikan. Pilih ingin menyimpan foto hasil deteksi lengkap (After) atau foto asli tanpa kotak (Before).',
+                    style: Theme.of(sheetCtx).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton.icon(
+                    onPressed: () => Navigator.of(sheetCtx).pop(true),
+                    icon: const Icon(LucideIcons.scan, size: 18),
+                    label: Text(
+                      isEn
+                          ? 'Save Detection Result (After)'
+                          : 'Simpan Hasil Deteksi (After)',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.of(sheetCtx).pop(false),
+                    icon: const Icon(LucideIcons.image, size: 18),
+                    label: Text(
+                      isEn
+                          ? 'Save Original Photo (Before)'
+                          : 'Simpan Foto Asli (Before)',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+      if (choice == null || !mounted) return;
+      saveAfter = choice;
+    } else {
+      saveAfter = hasBoxes && _showBoxes;
+    }
+
+    setState(() => _isSavingPhoto = true);
+    try {
+      Uint8List bytesToSave;
+      bool isPng;
+      if (saveAfter && record != null) {
+        bytesToSave = await DetectionImageService.renderAnnotatedImageBytes(
+          rawImageBytes: imageBytes,
+          record: record,
+        );
+        isPng = true;
+      } else {
+        bytesToSave = imageBytes;
+        isPng = false;
+      }
+
+      final res = await DetectionImageService.saveToGallery(
+        bytes: bytesToSave,
+        isAfter: saveAfter,
+        plateNumber: record?.plateNumber,
+        recordId: record?.id,
+        isPng: isPng,
+        isEnglish: isEn,
+      );
+
+      if (!mounted) return;
+      if (res.success) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(res.message),
+            backgroundColor: AppColors.compliant,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      } else if (res.permissionDenied) {
+        await _showPermissionDeniedDialog(isCamera: false);
+      } else {
+        _showErrorSnackBar(res.message);
+      }
+    } catch (e) {
+      if (mounted) {
+        _showErrorSnackBar(
+          isEn
+              ? 'Failed to save detection photo: $e'
+              : 'Gagal menyimpan foto hasil deteksi: $e',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSavingPhoto = false);
+      }
+    }
+  }
+
   void _openFullScreenImage(Uint8List imageBytes, DetectionRecord? record) {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -289,6 +427,7 @@ class _DetectScreenState extends State<DetectScreen> {
           imageBytes: imageBytes,
           record: record,
           showBoxes: _showBoxes,
+          onSave: () => _saveCurrentPhoto(imageBytes, record),
         ),
       ),
     );
@@ -579,7 +718,65 @@ class _DetectScreenState extends State<DetectScreen> {
             ScanningLaserOverlay(
               laserColor: Theme.of(context).colorScheme.primary,
             ),
-          if (!isDetecting)
+          if (!isDetecting) ...[
+            Positioned(
+              left: 10,
+              bottom: 10,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: _isSavingPhoto
+                      ? null
+                      : () => _saveCurrentPhoto(imageBytes, record),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.66),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_isSavingPhoto)
+                          const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        else
+                          const Icon(
+                            LucideIcons.download,
+                            size: 15,
+                            color: Colors.white,
+                          ),
+                        const SizedBox(width: 5),
+                        Text(
+                          _isSavingPhoto
+                              ? (AppStrings.of(context).isEn
+                                  ? 'Saving...'
+                                  : 'Menyimpan...')
+                              : (AppStrings.of(context).isEn
+                                  ? 'Save Photo'
+                                  : 'Simpan Foto'),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
             Positioned(
               right: 10,
               bottom: 10,
@@ -606,6 +803,7 @@ class _DetectScreenState extends State<DetectScreen> {
                 ),
               ),
             ),
+          ],
         ],
       ),
     );
@@ -896,11 +1094,13 @@ class _FullScreenImageViewer extends StatelessWidget {
   final Uint8List imageBytes;
   final DetectionRecord? record;
   final bool showBoxes;
+  final Future<void> Function()? onSave;
 
   const _FullScreenImageViewer({
     required this.imageBytes,
     required this.record,
     required this.showBoxes,
+    this.onSave,
   });
 
   @override
@@ -914,6 +1114,14 @@ class _FullScreenImageViewer extends StatelessWidget {
           'Foto Pemeriksaan',
           style: TextStyle(color: Colors.white),
         ),
+        actions: [
+          if (onSave != null)
+            IconButton(
+              onPressed: () => onSave!(),
+              icon: const Icon(LucideIcons.download, color: Colors.white),
+              tooltip: 'Simpan Foto',
+            ),
+        ],
       ),
       body: Center(
         child: InteractiveViewer(

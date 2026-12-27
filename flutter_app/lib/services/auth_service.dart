@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -28,10 +28,12 @@ class AuthCancelledException extends ApiException {
 class GoogleConfigMismatchException extends ApiException {
   final String packageName;
   final String sha1;
+  final String webClientId;
 
   const GoogleConfigMismatchException({
     required this.packageName,
     required this.sha1,
+    this.webClientId = '',
     required String message,
   }) : super(message);
 }
@@ -256,12 +258,19 @@ class AuthService {
     final cfg = await _fetchAuthConfig();
     try {
       if (cfg.webClientId.isEmpty) {
-        throw const ApiException(
-          'Login Google belum dikonfigurasi pada server. '
-          'Silakan masuk menggunakan Email / Username & Kata Sandi.',
+        final runtimeSha1 = await _getAndroidSigningSha1();
+        final shaLine =
+            runtimeSha1.isNotEmpty ? '\nSHA-1 APK: $runtimeSha1' : '';
+        throw GoogleConfigMismatchException(
+          packageName: _androidPackageName,
+          sha1: runtimeSha1,
+          webClientId: '',
+          message:
+              'Web Client ID Google (serverClientId) belum dikonfigurasi pada server maupun build APK.\n\n'
+              'Package Name: $_androidPackageName$shaLine',
         );
       }
-      // Selalu gunakan Native Google Sign-In SDK (tidak mengalihkan ke browser eksternal)
+      // Selalu gunakan Native Google Sign-In SDK (bottom sheet pilih akun Android, tanpa browser)
       final account = await _getGoogleSignIn(cfg.webClientId).signIn();
       if (account == null) {
         throw const AuthCancelledException('Masuk dengan Google dibatalkan.');
@@ -269,6 +278,21 @@ class AuthService {
       final auth = await account.authentication;
       final idToken = (auth.idToken ?? '').trim();
       final googleAccessToken = (auth.accessToken ?? '').trim();
+      if (!kIsWeb && idToken.isEmpty) {
+        final runtimeSha1 = await _getAndroidSigningSha1();
+        final shaLine =
+            runtimeSha1.isNotEmpty ? '\nSHA-1 APK: $runtimeSha1' : '';
+        throw GoogleConfigMismatchException(
+          packageName: _androidPackageName,
+          sha1: runtimeSha1,
+          webClientId: cfg.webClientId,
+          message:
+              'Google ID Token tidak diterima oleh aplikasi native. '
+              'Pastikan OAuth Client ID Android (Package Name + SHA-1) berada di project Google Cloud yang sama dengan Web Client ID.'
+              '\n\nPackage Name: $_androidPackageName$shaLine'
+              '\nWeb Client ID: ${cfg.webClientId}',
+        );
+      }
       if (idToken.isEmpty && googleAccessToken.isEmpty) {
         throw const ApiException(
           'Token Google tidak diterima. Pastikan Web Client ID Google aktif pada server.',
@@ -319,12 +343,15 @@ class AuthService {
         final shaInfo = runtimeSha1.isNotEmpty
             ? '\n\nPackage Name: $_androidPackageName\nSHA-1 APK: $runtimeSha1'
             : '\n\nPackage Name: $_androidPackageName';
+        final webIdInfo =
+            cfg.webClientId.isNotEmpty ? '\nWeb Client ID: ${cfg.webClientId}' : '';
         throw GoogleConfigMismatchException(
           packageName: _androidPackageName,
           sha1: runtimeSha1,
+          webClientId: cfg.webClientId,
           message:
-              'Login Google belum dapat diverifikasi pada build aplikasi ini (kode 10). '
-              'Pastikan sertifikat aplikasi sudah terdaftar di Google Cloud Console.$shaInfo',
+              'Login Google native gagal diverifikasi (ApiException: 10 / DEVELOPER_ERROR). '
+              'Daftarkan OAuth 2.0 Client ID Android dengan Package Name & SHA-1 di bawah ini pada Google Cloud Console (project yang sama dengan Web Client ID):$shaInfo$webIdInfo',
         );
       }
       if (combined.contains('network_error') || combined.contains('ApiException: 7')) {
@@ -338,17 +365,22 @@ class AuthService {
       if (err.contains('12501') || err.toLowerCase().contains('sign_in_canceled')) {
         throw const AuthCancelledException('Masuk dengan Google dibatalkan.');
       }
-      if (err.contains('ApiException: 10') || err.contains('sign_in_failed')) {
+      if (err.contains('ApiException: 10') ||
+          err.contains('sign_in_failed') ||
+          err.contains('DEVELOPER_ERROR')) {
         final runtimeSha1 = await _getAndroidSigningSha1();
         final shaInfo = runtimeSha1.isNotEmpty
             ? '\n\nPackage Name: $_androidPackageName\nSHA-1 APK: $runtimeSha1'
             : '\n\nPackage Name: $_androidPackageName';
+        final webIdInfo =
+            cfg.webClientId.isNotEmpty ? '\nWeb Client ID: ${cfg.webClientId}' : '';
         throw GoogleConfigMismatchException(
           packageName: _androidPackageName,
           sha1: runtimeSha1,
+          webClientId: cfg.webClientId,
           message:
-              'Login Google belum dapat diverifikasi pada build aplikasi ini (kode 10). '
-              'Pastikan sertifikat aplikasi sudah terdaftar di Google Cloud Console.$shaInfo',
+              'Login Google native gagal diverifikasi (ApiException: 10 / DEVELOPER_ERROR). '
+              'Daftarkan OAuth 2.0 Client ID Android dengan Package Name & SHA-1 di bawah ini pada Google Cloud Console (project yang sama dengan Web Client ID):$shaInfo$webIdInfo',
         );
       }
       if (err.contains('network_error')) {

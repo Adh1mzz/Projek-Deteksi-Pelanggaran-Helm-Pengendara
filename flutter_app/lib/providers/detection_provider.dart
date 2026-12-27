@@ -7,10 +7,12 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../models/detection_model.dart';
+import '../services/detection_image_service.dart';
 import '../services/detection_service.dart';
 
 class DetectionProvider extends ChangeNotifier {
   final DetectionService _detectionService;
+  final Map<String, Uint8List> _recentBeforeCache = <String, Uint8List>{};
 
   DashboardSummary _summary = const DashboardSummary();
   List<DetectionRecord> _history = [];
@@ -39,6 +41,18 @@ class DetectionProvider extends ChangeNotifier {
   String get activeFilter => _activeFilter;
   String get searchQuery => _searchQuery;
 
+  Uint8List? getRecentBeforeBytes(String recordId) =>
+      _recentBeforeCache[recordId];
+
+  void _cacheBeforeBytes(String recordId, Uint8List bytes) {
+    if (recordId.trim().isEmpty || bytes.isEmpty) return;
+    _recentBeforeCache.remove(recordId);
+    _recentBeforeCache[recordId] = bytes;
+    while (_recentBeforeCache.length > 10) {
+      _recentBeforeCache.remove(_recentBeforeCache.keys.first);
+    }
+  }
+
   void clearError() {
     _errorMessage = null;
     notifyListeners();
@@ -49,6 +63,7 @@ class DetectionProvider extends ChangeNotifier {
     _history = [];
     _latestResult = null;
     _selectedImageBytes = null;
+    _recentBeforeCache.clear();
     _errorMessage = null;
     _activeFilter = 'semua';
     _searchQuery = '';
@@ -113,6 +128,13 @@ class DetectionProvider extends ChangeNotifier {
       );
       _latestResult = result;
       _history = [result, ..._history];
+      _cacheBeforeBytes(result.id, imageBytes);
+      // Simpan salinan lokal Before & After secara asinkron tanpa memblokir UI
+      DetectionImageService.saveLocalInspectionMedia(
+        recordId: result.id,
+        beforeBytes: imageBytes,
+        record: result,
+      );
       unawaitedRefresh(token);
       return true;
     } catch (e) {
@@ -173,9 +195,11 @@ class DetectionProvider extends ChangeNotifier {
     try {
       await _detectionService.deleteHistory(token, recordId);
       _history.removeWhere((item) => item.id == recordId);
+      _recentBeforeCache.remove(recordId);
       if (_latestResult?.id == recordId) {
         _latestResult = null;
       }
+      await DetectionImageService.deleteLocalInspectionMedia(recordId);
       notifyListeners();
       await loadSummary(token);
       return true;

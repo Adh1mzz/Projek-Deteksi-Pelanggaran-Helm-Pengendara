@@ -101,6 +101,10 @@ class AppStrings {
   String get profileTitle => isEn ? 'Profile' : 'Profil';
   String get viewProfile => isEn ? 'View Profile' : 'Lihat Profil';
   String get editProfile => isEn ? 'Edit Profile' : 'Ubah Profil';
+  String get viewGuide => isEn ? 'View Guide' : 'Lihat Panduan';
+  String get viewGuideSubtitle => isEn
+      ? 'Interactive tour on how to use MotoCheck'
+      : 'Tur interaktif cara menggunakan MotoCheck';
   String get changePassword => isEn ? 'Change Password' : 'Ubah Kata Sandi';
   String get setManualPassword =>
       isEn ? 'Set Manual Password' : 'Atur Kata Sandi Manual';

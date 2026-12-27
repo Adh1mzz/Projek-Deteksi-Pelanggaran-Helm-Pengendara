@@ -35,7 +35,9 @@ int evaluatePasswordStrength(String password) {
 }
 
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+  final VoidCallback? onStartGuide;
+
+  const ProfileScreen({super.key, this.onStartGuide});
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -798,6 +800,35 @@ class _ProfileScreenState extends State<ProfileScreen>
                       onTap: () => isTgLinked
                           ? _confirmUnlinkTelegram(context)
                           : _showLinkTelegramDialog(context),
+                    ),
+                    const Divider(indent: 16, endIndent: 16),
+                    _ProfileMenuRow(
+                      iconBox: _IconBadge(
+                        bg: theme.colorScheme.primary.withValues(alpha: 0.14),
+                        child: Icon(
+                          LucideIcons.compass,
+                          size: 18,
+                          color: theme.colorScheme.primary,
+                        ),
+                      ),
+                      title: strings.viewGuide,
+                      subtitle: strings.viewGuideSubtitle,
+                      onTap: () {
+                        if (widget.onStartGuide != null) {
+                          widget.onStartGuide!();
+                        } else {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                strings.isEn
+                                    ? 'Open Profile from the main navigation bar to start the interactive guide.'
+                                    : 'Buka Profil dari navigasi utama untuk memulai tur panduan interaktif.',
+                              ),
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        }
+                      },
                     ),
                   ],
                 ),

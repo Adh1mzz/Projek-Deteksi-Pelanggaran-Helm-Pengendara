@@ -22,6 +22,7 @@ class CurvedSlidingNotchNavBar extends StatefulWidget {
   final Color barColor;
   final Color inactiveColor;
   final Color borderColor;
+  final List<GlobalKey>? itemKeys;
 
   const CurvedSlidingNotchNavBar({
     super.key,
@@ -32,6 +33,7 @@ class CurvedSlidingNotchNavBar extends StatefulWidget {
     required this.barColor,
     required this.inactiveColor,
     required this.borderColor,
+    this.itemKeys,
   });
 
   @override
@@ -120,6 +122,24 @@ class _CurvedSlidingNotchNavBarState extends State<CurvedSlidingNotchNavBar>
                     return Stack(
                       clipBehavior: Clip.none,
                       children: [
+                        // Anchor transparan setinggi penuh (mencakup FAB convex + label) untuk pengukuran spotlight panduan
+                        if (widget.itemKeys != null &&
+                            widget.itemKeys!.length == count)
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: Row(
+                                children: [
+                                  for (int i = 0; i < count; i++)
+                                    Expanded(
+                                      child: SizedBox.expand(
+                                        key: widget.itemKeys![i],
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+
                         // Bar latar belakang dengan lekukan notch melengkung
                         Positioned(
                           left: 0,

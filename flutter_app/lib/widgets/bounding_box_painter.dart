@@ -7,11 +7,13 @@ class BoundingBoxPainter extends CustomPainter {
   final List<DetectionBox> detections;
   final int imageWidth;
   final int imageHeight;
+  final bool scaleForResolution;
 
   const BoundingBoxPainter({
     required this.detections,
     required this.imageWidth,
     required this.imageHeight,
+    this.scaleForResolution = false,
   });
 
   Color _colorForLabel(String label) {
@@ -37,6 +39,8 @@ class BoundingBoxPainter extends CustomPainter {
 
     final scaleX = size.width / imageWidth;
     final scaleY = size.height / imageHeight;
+    final uiScale =
+        scaleForResolution ? (size.width / 420.0).clamp(1.0, 2.8) : 1.0;
     final counters = <String, int>{};
 
     for (final det in detections) {
@@ -44,7 +48,7 @@ class BoundingBoxPainter extends CustomPainter {
       final paint = Paint()
         ..color = color
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.6;
+        ..strokeWidth = 2.6 * uiScale;
 
       final rect = Rect.fromLTRB(
         (det.bbox.x1 * scaleX).clamp(0.0, size.width),
@@ -53,7 +57,7 @@ class BoundingBoxPainter extends CustomPainter {
         (det.bbox.y2 * scaleY).clamp(0.0, size.height),
       );
       canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, const Radius.circular(6)),
+        RRect.fromRectAndRadius(rect, Radius.circular(6 * uiScale)),
         paint,
       );
 
@@ -67,9 +71,9 @@ class BoundingBoxPainter extends CustomPainter {
       final textPainter = TextPainter(
         text: TextSpan(
           text: text,
-          style: const TextStyle(
+          style: TextStyle(
             color: Colors.white,
-            fontSize: 11,
+            fontSize: 11 * uiScale,
             fontWeight: FontWeight.w700,
             letterSpacing: 0.1,
           ),
@@ -77,20 +81,24 @@ class BoundingBoxPainter extends CustomPainter {
         textDirection: TextDirection.ltr,
       )..layout(maxWidth: size.width);
 
-      final labelTop = (rect.top - textPainter.height - 6).clamp(0.0, size.height);
-      final maxLeft = (size.width - textPainter.width - 12).clamp(0.0, size.width);
+      final padH = 6.0 * uiScale;
+      final padV = 2.5 * uiScale;
+      final labelTop =
+          (rect.top - textPainter.height - (6 * uiScale)).clamp(0.0, size.height);
+      final maxLeft =
+          (size.width - textPainter.width - (padH * 2)).clamp(0.0, size.width);
       final labelRect = Rect.fromLTWH(
         rect.left.clamp(0.0, maxLeft),
         labelTop,
-        textPainter.width + 12,
-        textPainter.height + 5,
+        textPainter.width + (padH * 2),
+        textPainter.height + (padV * 2),
       );
 
       canvas.drawRRect(
-        RRect.fromRectAndRadius(labelRect, const Radius.circular(6)),
+        RRect.fromRectAndRadius(labelRect, Radius.circular(6 * uiScale)),
         Paint()..color = color,
       );
-      textPainter.paint(canvas, Offset(labelRect.left + 6, labelRect.top + 2.5));
+      textPainter.paint(canvas, Offset(labelRect.left + padH, labelRect.top + padV));
     }
   }
 
@@ -98,6 +106,7 @@ class BoundingBoxPainter extends CustomPainter {
   bool shouldRepaint(covariant BoundingBoxPainter oldDelegate) {
     return oldDelegate.detections != detections ||
         oldDelegate.imageWidth != imageWidth ||
-        oldDelegate.imageHeight != imageHeight;
+        oldDelegate.imageHeight != imageHeight ||
+        oldDelegate.scaleForResolution != scaleForResolution;
   }
 }

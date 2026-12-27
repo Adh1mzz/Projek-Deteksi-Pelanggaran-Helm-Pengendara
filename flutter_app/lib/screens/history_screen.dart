@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb, Uint8List;
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 
 import '../core/constants/api_config.dart';
@@ -11,6 +14,8 @@ import '../models/detection_model.dart';
 import '../providers/auth_provider.dart';
 import '../providers/detection_provider.dart';
 import '../providers/locale_provider.dart';
+import '../services/detection_image_service.dart';
+import '../widgets/bounding_box_painter.dart';
 import '../widgets/skeleton_card.dart';
 import '../widgets/tnkb_plate_card.dart';
 
@@ -205,28 +210,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       ],
                     ),
                     const SizedBox(height: 10),
-                    if (imgUrl.isNotEmpty)
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(14),
-                        child: AspectRatio(
-                          aspectRatio: 4 / 3,
-                          child: InteractiveViewer(
-                            minScale: 1,
-                            maxScale: 3.5,
-                            child: Image.network(
-                              imgUrl,
-                              headers: imgHeaders,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) => Container(
-                                color: Colors.grey.shade200,
-                                child: const Center(
-                                  child: Icon(LucideIcons.imageOff, size: 36),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                    _HistoryDetailPhotoSection(
+                      record: record,
+                      imageUrl: imgUrl,
+                      imageHeaders: imgHeaders,
+                      recentBeforeBytes: detProvider.getRecentBeforeBytes(record.id),
+                    ),
                     const SizedBox(height: 14),
                     Card(
                       child: Padding(
@@ -730,6 +719,584 @@ class _DetailRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _HistoryDetailPhotoSection extends StatefulWidget {
+  final DetectionRecord record;
+  final String imageUrl;
+  final Map<String, String>? imageHeaders;
+  final Uint8List? recentBeforeBytes;
+
+  const _HistoryDetailPhotoSection({
+    required this.record,
+    required this.imageUrl,
+    required this.imageHeaders,
+    this.recentBeforeBytes,
+  });
+
+  @override
+  State<_HistoryDetailPhotoSection> createState() =>
+      _HistoryDetailPhotoSectionState();
+}
+
+class _HistoryDetailPhotoSectionState extends State<_HistoryDetailPhotoSection> {
+  File? _localBeforeFile;
+  File? _localAfterFile;
+  late bool _showAfter;
+  bool _isSaving = false;
+
+  bool get _hasAfterCapability =>
+      _localAfterFile != null || widget.record.boxes.isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    _showAfter = widget.record.boxes.isNotEmpty;
+    _loadLocalFiles();
+  }
+
+  Future<void> _loadLocalFiles() async {
+    final beforeF = await DetectionImageService.getLocalBeforeFile(widget.record.id);
+    final afterF = await DetectionImageService.getLocalAfterFile(widget.record.id);
+    if (!mounted) return;
+    setState(() {
+      _localBeforeFile = beforeF;
+      _localAfterFile = afterF;
+      if (afterF != null) {
+        _showAfter = true;
+      }
+    });
+  }
+
+  Future<Uint8List?> _resolveBeforeBytes() async {
+    if (widget.recentBeforeBytes != null && widget.recentBeforeBytes!.isNotEmpty) {
+      return widget.recentBeforeBytes;
+    }
+    if (!kIsWeb && _localBeforeFile != null && await _localBeforeFile!.exists()) {
+      try {
+        final b = await _localBeforeFile!.readAsBytes();
+        if (b.isNotEmpty) return b;
+      } catch (_) {}
+    }
+    if (widget.imageUrl.isNotEmpty) {
+      return DetectionImageService.downloadNetworkImageBytes(
+        widget.imageUrl,
+        headers: widget.imageHeaders,
+      );
+    }
+    return null;
+  }
+
+  Future<void> _savePhoto({required bool saveAfter}) async {
+    if (_isSaving || !mounted) return;
+    final isEn = AppStrings.of(context, listen: false).isEn;
+    setState(() => _isSaving = true);
+
+    try {
+      Uint8List? bytesToSave;
+      bool isPng = false;
+
+      if (saveAfter && _hasAfterCapability) {
+        if (!kIsWeb && _localAfterFile != null && await _localAfterFile!.exists()) {
+          try {
+            bytesToSave = await _localAfterFile!.readAsBytes();
+            isPng = true;
+          } catch (_) {}
+        }
+        if (bytesToSave == null || bytesToSave.isEmpty) {
+          final beforeBytes = await _resolveBeforeBytes();
+          if (beforeBytes != null && beforeBytes.isNotEmpty) {
+            bytesToSave = await DetectionImageService.renderAnnotatedImageBytes(
+              rawImageBytes: beforeBytes,
+              record: widget.record,
+            );
+            isPng = true;
+            // Cache lokal agar kunjungan berikutnya instan
+            DetectionImageService.saveLocalInspectionMedia(
+              recordId: widget.record.id,
+              beforeBytes: beforeBytes,
+              record: widget.record,
+            );
+          }
+        }
+      } else {
+        bytesToSave = await _resolveBeforeBytes();
+        isPng = false;
+      }
+
+      if (!mounted) return;
+      if (bytesToSave == null || bytesToSave.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isEn
+                  ? 'Photo is unavailable or could not be downloaded.'
+                  : 'Foto tidak tersedia atau gagal diunduh dari server.',
+            ),
+            backgroundColor: AppColors.violation,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
+
+      final res = await DetectionImageService.saveToGallery(
+        bytes: bytesToSave,
+        isAfter: saveAfter && _hasAfterCapability,
+        plateNumber: widget.record.plateNumber,
+        recordId: widget.record.id,
+        isPng: isPng,
+        isEnglish: isEn,
+      );
+
+      if (!mounted) return;
+      if (res.success) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(res.message),
+            backgroundColor: AppColors.compliant,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      } else if (res.permissionDenied) {
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(isEn ? 'Gallery Permission Required' : 'Izin Galeri Diperlukan'),
+            content: Text(
+              isEn
+                  ? 'Storage permission is required to save photos to your gallery.'
+                  : 'Aplikasi memerlukan izin penyimpanan untuk menyimpan foto ke galeri.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: Text(isEn ? 'Close' : 'Tutup'),
+              ),
+              FilledButton(
+                onPressed: () async {
+                  Navigator.of(ctx).pop();
+                  await openAppSettings();
+                },
+                child: Text(isEn ? 'Open Settings' : 'Buka Pengaturan'),
+              ),
+            ],
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(res.message),
+            backgroundColor: AppColors.violation,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isEn ? 'Failed to save photo: $e' : 'Gagal menyimpan foto: $e',
+            ),
+            backgroundColor: AppColors.violation,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
+    }
+  }
+
+  Widget _buildBaseImage({required BoxFit fit}) {
+    if (widget.recentBeforeBytes != null && widget.recentBeforeBytes!.isNotEmpty) {
+      return Image.memory(widget.recentBeforeBytes!, fit: fit);
+    }
+    if (!kIsWeb && _localBeforeFile != null) {
+      return Image.file(
+        _localBeforeFile!,
+        fit: fit,
+        errorBuilder: (_, _, _) => _buildNetworkFallback(fit: fit),
+      );
+    }
+    return _buildNetworkFallback(fit: fit);
+  }
+
+  Widget _buildNetworkFallback({required BoxFit fit}) {
+    if (widget.imageUrl.isEmpty) {
+      return Container(
+        color: Colors.grey.shade200,
+        child: const Center(child: Icon(LucideIcons.imageOff, size: 36)),
+      );
+    }
+    return Image.network(
+      widget.imageUrl,
+      headers: widget.imageHeaders,
+      fit: fit,
+      errorBuilder: (_, _, _) => Container(
+        color: Colors.grey.shade200,
+        child: const Center(child: Icon(LucideIcons.imageOff, size: 36)),
+      ),
+    );
+  }
+
+  Widget _buildPhotoContent({required bool showAfter}) {
+    if (showAfter && _hasAfterCapability) {
+      if (!kIsWeb && _localAfterFile != null) {
+        return Image.file(
+          _localAfterFile!,
+          fit: BoxFit.contain,
+          errorBuilder: (_, _, _) => _buildLiveAnnotatedOverlay(),
+        );
+      }
+      return _buildLiveAnnotatedOverlay();
+    }
+    return _buildBaseImage(fit: BoxFit.contain);
+  }
+
+  Widget _buildLiveAnnotatedOverlay() {
+    final rec = widget.record;
+    if (rec.boxes.isNotEmpty && rec.imageWidth > 0 && rec.imageHeight > 0) {
+      return Center(
+        child: AspectRatio(
+          aspectRatio: rec.imageWidth / rec.imageHeight,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _buildBaseImage(fit: BoxFit.fill),
+              CustomPaint(
+                painter: BoundingBoxPainter(
+                  detections: rec.boxes,
+                  imageWidth: rec.imageWidth,
+                  imageHeight: rec.imageHeight,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return _buildBaseImage(fit: BoxFit.contain);
+  }
+
+  void _openFullScreen() {
+    final activeAfter = _showAfter && _hasAfterCapability;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          backgroundColor: Colors.black,
+          appBar: AppBar(
+            backgroundColor: Colors.black,
+            foregroundColor: Colors.white,
+            title: Text(
+              activeAfter ? 'Hasil Deteksi (After)' : 'Foto Asli (Before)',
+              style: const TextStyle(color: Colors.white),
+            ),
+            actions: [
+              IconButton(
+                onPressed: () => _savePhoto(saveAfter: activeAfter),
+                icon: const Icon(LucideIcons.download, color: Colors.white),
+                tooltip: 'Simpan Foto',
+              ),
+            ],
+          ),
+          body: Center(
+            child: InteractiveViewer(
+              minScale: 1.0,
+              maxScale: 4.0,
+              child: _buildPhotoContent(showAfter: activeAfter),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hasAnyPhoto = widget.imageUrl.isNotEmpty ||
+        widget.recentBeforeBytes != null ||
+        _localBeforeFile != null ||
+        _localAfterFile != null;
+    if (!hasAnyPhoto) return const SizedBox.shrink();
+
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final isEn = AppStrings.of(context).isEn;
+    final activeAfter = _showAfter && _hasAfterCapability;
+    final mutedBg = isDark
+        ? Colors.white.withValues(alpha: 0.065)
+        : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.55);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Switcher Before / After serasi dengan tema aktif
+        Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: mutedBg,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: theme.colorScheme.outline),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: _BeforeAfterPill(
+                  label: isEn ? 'After (Detected)' : 'After (Deteksi)',
+                  icon: LucideIcons.scan,
+                  selected: activeAfter,
+                  enabled: _hasAfterCapability,
+                  onTap: _hasAfterCapability
+                      ? () => setState(() => _showAfter = true)
+                      : null,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: _BeforeAfterPill(
+                  label: isEn ? 'Before (Original)' : 'Before (Asli)',
+                  icon: LucideIcons.image,
+                  selected: !activeAfter,
+                  enabled: true,
+                  onTap: () => setState(() => _showAfter = false),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (!_hasAfterCapability) ...[
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Icon(
+                LucideIcons.info,
+                size: 14,
+                color: isDark
+                    ? AppColors.darkTextSecondary
+                    : AppColors.lightTextSecondary,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  isEn
+                      ? 'Annotated (After) image is not available for this legacy record.'
+                      : 'Foto hasil deteksi (After) belum tersedia untuk riwayat lama ini.',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: isDark
+                        ? AppColors.darkTextSecondary
+                        : AppColors.lightTextSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 8),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            decoration: BoxDecoration(
+              color: isDark ? AppColors.darkBackground : AppColors.lightBackground,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: theme.colorScheme.outline),
+            ),
+            child: AspectRatio(
+              aspectRatio: 4 / 3,
+              child: GestureDetector(
+                onTap: _openFullScreen,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    InteractiveViewer(
+                      minScale: 1,
+                      maxScale: 3.5,
+                      child: _buildPhotoContent(showAfter: activeAfter),
+                    ),
+                    // Tombol Simpan Foto (After / Before)
+                    Positioned(
+                      left: 10,
+                      bottom: 10,
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: _isSaving
+                              ? null
+                              : () => _savePhoto(saveAfter: activeAfter),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.66),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (_isSaving)
+                                  const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                else
+                                  const Icon(
+                                    LucideIcons.download,
+                                    size: 15,
+                                    color: Colors.white,
+                                  ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  _isSaving
+                                      ? (isEn ? 'Saving...' : 'Menyimpan...')
+                                      : (activeAfter
+                                          ? (isEn ? 'Save After' : 'Simpan After')
+                                          : (isEn
+                                              ? 'Save Before'
+                                              : 'Simpan Before')),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    // Tombol Perbesar
+                    Positioned(
+                      right: 10,
+                      bottom: 10,
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: _openFullScreen,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.62),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  LucideIcons.zoomIn,
+                                  size: 15,
+                                  color: Colors.white,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  isEn ? 'Zoom' : 'Perbesar',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _BeforeAfterPill extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final bool enabled;
+  final VoidCallback? onTap;
+
+  const _BeforeAfterPill({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.enabled,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final textColor = !enabled
+        ? (isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary)
+            .withValues(alpha: 0.5)
+        : (selected
+            ? theme.colorScheme.primary
+            : (isDark
+                ? AppColors.darkTextSecondary
+                : AppColors.lightTextSecondary));
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(9),
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+        decoration: BoxDecoration(
+          color: selected ? theme.colorScheme.surface : Colors.transparent,
+          borderRadius: BorderRadius.circular(9),
+          border: selected ? Border.all(color: theme.colorScheme.outline) : null,
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.08),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  ),
+                ]
+              : null,
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 14, color: textColor),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                  color: textColor,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

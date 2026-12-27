@@ -11,6 +11,7 @@ import '../providers/locale_provider.dart';
 import '../providers/theme_provider.dart';
 import '../services/update_checker_service.dart';
 import '../widgets/curved_sliding_notch_nav.dart';
+import '../widgets/interactive_guide_overlay.dart';
 import 'detect_screen.dart';
 import 'history_screen.dart';
 import 'home_screen.dart';
@@ -33,6 +34,13 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   int _previousIndex = 0;
   ImageSource? _pendingQuickSource;
   int _quickTriggerNonce = 0;
+  bool _isGuideActive = false;
+  int _guideSessionId = 0;
+  final List<GlobalKey> _navTabKeys = List<GlobalKey>.generate(
+    4,
+    (_) => GlobalKey(),
+    growable: false,
+  );
 
   @override
   void initState() {
@@ -57,7 +65,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     ]);
   }
 
-  void _selectTab(int idx) {
+  void _selectTab(int idx, {bool skipRefresh = false}) {
     if (idx == _currentIndex) return;
     HapticFeedback.selectionClick();
     setState(() {
@@ -65,6 +73,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       _currentIndex = idx;
     });
 
+    if (skipRefresh) return;
     final token = context.read<AuthProvider>().accessToken;
     if (token == null || token.isEmpty) return;
     if (idx == 0) {
@@ -74,6 +83,30 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     } else if (idx == 3) {
       context.read<AuthProvider>().refreshProfile();
     }
+  }
+
+  void _startInteractiveGuide() {
+    if (!mounted) return;
+    setState(() {
+      _guideSessionId++;
+      _isGuideActive = true;
+      final firstTab = InteractiveGuideOverlay.stepTabOrder.first;
+      if (_currentIndex != firstTab) {
+        _previousIndex = _currentIndex;
+        _currentIndex = firstTab;
+      }
+    });
+  }
+
+  void _closeInteractiveGuide() {
+    if (!mounted) return;
+    setState(() {
+      _isGuideActive = false;
+      if (_currentIndex != 3) {
+        _previousIndex = _currentIndex;
+        _currentIndex = 3;
+      }
+    });
   }
 
   void _openDetectWithSource(ImageSource source) {
@@ -120,9 +153,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         );
       case 3:
       default:
-        return const KeyedSubtree(
-          key: ValueKey<int>(3),
-          child: ProfileScreen(),
+        return KeyedSubtree(
+          key: const ValueKey<int>(3),
+          child: ProfileScreen(
+            onStartGuide: _startInteractiveGuide,
+          ),
         );
     }
   }
@@ -148,54 +183,76 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
     final borderColor = theme.colorScheme.outline;
 
-    return Scaffold(
-      extendBody: true,
-      body: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 280),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        transitionBuilder: (child, animation) {
-          final isIncoming = child.key == ValueKey<int>(_currentIndex);
-          final beginOffset = isIncoming
-              ? Offset(movingForward ? 0.045 : -0.045, 0)
-              : Offset(movingForward ? -0.025 : 0.025, 0);
-          return FadeTransition(
-            opacity: animation,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: beginOffset,
-                end: Offset.zero,
-              ).animate(animation),
-              child: child,
+    return PopScope(
+      canPop: !_isGuideActive,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _isGuideActive) {
+          _closeInteractiveGuide();
+        }
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Scaffold(
+            extendBody: true,
+            body: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 280),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, animation) {
+                final isIncoming = child.key == ValueKey<int>(_currentIndex);
+                final beginOffset = isIncoming
+                    ? Offset(movingForward ? 0.045 : -0.045, 0)
+                    : Offset(movingForward ? -0.025 : 0.025, 0);
+                return FadeTransition(
+                  opacity: animation,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: beginOffset,
+                      end: Offset.zero,
+                    ).animate(animation),
+                    child: child,
+                  ),
+                );
+              },
+              child: _buildActiveScreen(),
             ),
-          );
-        },
-        child: _buildActiveScreen(),
-      ),
-      bottomNavigationBar: CurvedSlidingNotchNavBar(
-        currentIndex: _currentIndex,
-        onTap: _selectTab,
-        palette: palette,
-        barColor: barColor,
-        inactiveColor: inactiveColor,
-        borderColor: borderColor,
-        items: [
-          CurvedNavTabItem(
-            icon: LucideIcons.house,
-            label: strings.tabHome,
+            bottomNavigationBar: CurvedSlidingNotchNavBar(
+              currentIndex: _currentIndex,
+              onTap: _selectTab,
+              palette: palette,
+              barColor: barColor,
+              inactiveColor: inactiveColor,
+              borderColor: borderColor,
+              itemKeys: _navTabKeys,
+              items: [
+                CurvedNavTabItem(
+                  icon: LucideIcons.house,
+                  label: strings.tabHome,
+                ),
+                CurvedNavTabItem(
+                  icon: LucideIcons.scanLine,
+                  label: strings.tabDetect,
+                ),
+                CurvedNavTabItem(
+                  icon: LucideIcons.receiptText,
+                  label: strings.tabHistory,
+                ),
+                CurvedNavTabItem(
+                  icon: LucideIcons.userRound,
+                  label: strings.tabProfile,
+                ),
+              ],
+            ),
           ),
-          CurvedNavTabItem(
-            icon: LucideIcons.scanLine,
-            label: strings.tabDetect,
-          ),
-          CurvedNavTabItem(
-            icon: LucideIcons.receiptText,
-            label: strings.tabHistory,
-          ),
-          CurvedNavTabItem(
-            icon: LucideIcons.userRound,
-            label: strings.tabProfile,
-          ),
+          if (_isGuideActive)
+            InteractiveGuideOverlay(
+              key: ValueKey<int>(_guideSessionId),
+              navTabKeys: _navTabKeys,
+              palette: palette,
+              onSwitchTab: (tabIdx) => _selectTab(tabIdx, skipRefresh: true),
+              onClose: _closeInteractiveGuide,
+            ),
         ],
       ),
     );

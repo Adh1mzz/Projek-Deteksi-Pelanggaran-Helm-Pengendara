@@ -208,6 +208,7 @@ class _SplashScreenState extends State<SplashScreen>
       // sebelum timeline visual berjalan.
       const riderAsset = AssetImage('assets/animations/motocheck_rider.webp');
       await riderAsset.evict();
+      if (!mounted) return;
       await precacheImage(riderAsset, context);
       if (!mounted) return;
       unawaited(_startSirenFadeIn());

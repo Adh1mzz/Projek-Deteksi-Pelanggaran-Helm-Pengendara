@@ -3,11 +3,10 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart'
-    show Clipboard, ClipboardData, MethodChannel, SystemUiOverlayStyle;
+    show Clipboard, ClipboardData, SystemUiOverlayStyle;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
-import '../core/constants/api_config.dart';
 import '../core/theme/app_theme.dart';
 import '../providers/auth_provider.dart';
 import '../providers/theme_provider.dart';
@@ -24,12 +23,12 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen>
     with SingleTickerProviderStateMixin {
-  static const MethodChannel _oauthChannel =
-      MethodChannel('id.motocheck.mobile/oauth');
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  bool _isEmailSubmitting = false;
+  bool _isGoogleSubmitting = false;
   late final AnimationController _entryController;
   late final Animation<double> _riderFade;
   late final Animation<Offset> _riderSlide;
@@ -60,58 +59,10 @@ class _LoginScreenState extends State<LoginScreen>
       curve: const Interval(0.08, 0.55, curve: Curves.easeOutCubic),
     );
     _entryController.forward();
-    _initOAuthDeepLinkListener();
-  }
-
-  void _initOAuthDeepLinkListener() {
-    if (kIsWeb || !Platform.isAndroid) return;
-    _oauthChannel.setMethodCallHandler((call) async {
-      if (call.method == 'onOAuthDeepLink' && call.arguments is String) {
-        await _handleOAuthDeepLink(call.arguments as String);
-      }
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      try {
-        final pending =
-            await _oauthChannel.invokeMethod<String>('getPendingOAuthDeepLink');
-        if (pending != null && pending.isNotEmpty && mounted) {
-          await _handleOAuthDeepLink(pending);
-        }
-      } catch (_) {}
-    });
-  }
-
-  Future<void> _handleOAuthDeepLink(String rawUri) async {
-    if (!mounted) return;
-    final auth = context.read<AuthProvider>();
-    final ok = await auth.completeGoogleOAuthDeepLink(rawUri);
-    if (!mounted) return;
-    if (ok) {
-      _goToDashboard();
-    } else if (auth.errorMessage != null) {
-      _showSnack(auth.errorMessage!, isError: true);
-    }
-  }
-
-  Future<bool> _launchBrowserGoogleOAuth() async {
-    if (kIsWeb || !Platform.isAndroid) return false;
-    try {
-      final opened = await _oauthChannel.invokeMethod<bool>(
-        'openExternalUrl',
-        {'url': '${ApiConfig.baseUrl}/api/v1/auth/google/mobile-start'},
-      );
-      return opened == true;
-    } catch (_) {
-      return false;
-    }
   }
 
   @override
   void dispose() {
-    if (!kIsWeb && Platform.isAndroid) {
-      _oauthChannel.setMethodCallHandler(null);
-    }
     _entryController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
@@ -148,14 +99,23 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   Future<void> _handleEmailLogin() async {
+    if (_isEmailSubmitting || _isGoogleSubmitting) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
     FocusScope.of(context).unfocus();
 
+    setState(() => _isEmailSubmitting = true);
     final auth = context.read<AuthProvider>();
-    final ok = await auth.login(
-      email: _emailController.text,
-      password: _passwordController.text,
-    );
+    bool ok = false;
+    try {
+      ok = await auth.login(
+        email: _emailController.text,
+        password: _passwordController.text,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isEmailSubmitting = false);
+      }
+    }
 
     if (!mounted) return;
     if (ok) {
@@ -184,9 +144,18 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   Future<void> _handleGoogleLogin() async {
+    if (_isGoogleSubmitting || _isEmailSubmitting) return;
     FocusScope.of(context).unfocus();
+    setState(() => _isGoogleSubmitting = true);
     final auth = context.read<AuthProvider>();
-    final ok = await auth.loginWithGoogle();
+    bool ok = false;
+    try {
+      ok = await auth.loginWithGoogle();
+    } finally {
+      if (mounted) {
+        setState(() => _isGoogleSubmitting = false);
+      }
+    }
     if (!mounted) return;
     if (ok) {
       _goToDashboard();
@@ -194,22 +163,12 @@ class _LoginScreenState extends State<LoginScreen>
       // Pengguna menutup dialog pilih akun Google secara normal: jangan tampilkan snackbar error
       return;
     } else if (auth.lastGoogleConfigError != null) {
-      // Fallback otomatis mulus ke Google OAuth via Browser -> deep link motocheck://auth/google
-      final launched = await _launchBrowserGoogleOAuth();
-      if (!mounted) return;
-      if (launched) {
-        _showSnack(
-          'Melanjutkan login Google lewat browser — Anda akan otomatis kembali ke MotoCheck.',
-          isError: false,
-        );
-        return;
-      }
-
+      // Tampilkan diagnostik konfigurasi Google Sign-In Native (TANPA melempar ke browser Chrome)
       final cfgErr = auth.lastGoogleConfigError!;
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Verifikasi Google Diperlukan'),
+          title: const Text('Konfigurasi Google Sign-In Diperlukan'),
           content: SelectableText(cfgErr.message),
           actions: [
             if (cfgErr.sha1.isNotEmpty)
@@ -226,13 +185,6 @@ class _LoginScreenState extends State<LoginScreen>
                 },
                 child: const Text('Salin SHA-1'),
               ),
-            TextButton(
-              onPressed: () async {
-                Navigator.of(ctx).pop();
-                await _launchBrowserGoogleOAuth();
-              },
-              child: const Text('Masuk via Browser'),
-            ),
             FilledButton(
               onPressed: () => Navigator.of(ctx).pop(),
               child: const Text('Mengerti'),
@@ -674,10 +626,12 @@ class _LoginScreenState extends State<LoginScreen>
                             ),
                             const SizedBox(height: 8),
                             FilledButton(
-                              onPressed: auth.isLoading ? null : _handleEmailLogin,
+                              onPressed: (auth.isLoading || _isEmailSubmitting || _isGoogleSubmitting)
+                                  ? null
+                                  : _handleEmailLogin,
                               child: AnimatedSwitcher(
                                 duration: const Duration(milliseconds: 200),
-                                child: auth.isLoading
+                                child: (_isEmailSubmitting || (auth.isLoading && !_isGoogleSubmitting))
                                     ? const SizedBox(
                                         key: ValueKey('loading'),
                                         width: 22,
@@ -718,7 +672,9 @@ class _LoginScreenState extends State<LoginScreen>
                       SizedBox(
                         height: 52,
                         child: OutlinedButton(
-                          onPressed: auth.isLoading ? null : _handleGoogleLogin,
+                          onPressed: (auth.isLoading || _isEmailSubmitting || _isGoogleSubmitting)
+                              ? null
+                              : _handleGoogleLogin,
                           style: OutlinedButton.styleFrom(
                             backgroundColor: Colors.white,
                             foregroundColor: const Color(0xFF0F172A),
@@ -727,20 +683,48 @@ class _LoginScreenState extends State<LoginScreen>
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          child: const Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              _GoogleLogoMark(),
-                              SizedBox(width: 12),
-                              Text(
-                                'Masuk dengan Google',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFF0F172A),
-                                ),
-                              ),
-                            ],
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 180),
+                            child: _isGoogleSubmitting
+                                ? const Row(
+                                    key: ValueKey('google_loading'),
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.2,
+                                          color: Color(0xFF0F172A),
+                                        ),
+                                      ),
+                                      SizedBox(width: 12),
+                                      Text(
+                                        'Menghubungkan Google...',
+                                        style: TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w600,
+                                          color: Color(0xFF0F172A),
+                                        ),
+                                      ),
+                                    ],
+                                  )
+                                : const Row(
+                                    key: ValueKey('google_idle'),
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      _GoogleLogoMark(),
+                                      SizedBox(width: 12),
+                                      Text(
+                                        'Masuk dengan Google',
+                                        style: TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w600,
+                                          color: Color(0xFF0F172A),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                           ),
                         ),
                       ),

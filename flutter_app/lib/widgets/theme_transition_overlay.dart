@@ -51,7 +51,7 @@ class _ThemeTransitionScopeState extends State<ThemeTransitionScope>
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 750),
-    )..addStatusListener(_onAnimationStatus);
+    );
 
     widget.themeProvider.attachTransitionRunner(_runTransition);
   }
@@ -69,13 +69,14 @@ class _ThemeTransitionScopeState extends State<ThemeTransitionScope>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Pastikan state transisi selalu bersih saat keluar-masuk Recent Apps
+    // Pastikan state transisi & controller selalu bersih saat keluar-masuk Recent Apps
     if (state == AppLifecycleState.resumed ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive) {
-      if (_isTransitioning) {
+      if (_isTransitioning || _controller.isAnimating || _controller.value != 0.0) {
         _transitionEpoch++;
         _controller.stop();
+        _controller.reset();
         _disposeSnapshot();
         if (mounted) {
           setState(() {
@@ -97,7 +98,6 @@ class _ThemeTransitionScopeState extends State<ThemeTransitionScope>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.themeProvider.attachTransitionRunner(null);
-    _controller.removeStatusListener(_onAnimationStatus);
     _controller.dispose();
     _disposeSnapshot();
     super.dispose();
@@ -108,29 +108,23 @@ class _ThemeTransitionScopeState extends State<ThemeTransitionScope>
     _snapshot = null;
   }
 
-  void _onAnimationStatus(AnimationStatus status) {
-    if (status == AnimationStatus.completed ||
-        status == AnimationStatus.dismissed) {
-      _disposeSnapshot();
-      if (mounted && _isTransitioning) {
-        setState(() {
-          _isTransitioning = false;
-          _useFallbackCurtain = false;
-        });
-      }
-    }
-  }
-
   Future<ui.Image?> _captureSnapshotSafely() async {
-    final dpr = (MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0).clamp(1.0, 1.75);
+    final viewDpr = View.maybeOf(context)?.devicePixelRatio ??
+        MediaQuery.maybeDevicePixelRatioOf(context) ??
+        1.0;
+    final dpr = viewDpr.clamp(1.0, 1.75);
     for (var attempt = 0; attempt < 2; attempt++) {
       if (!mounted) return null;
       final renderObj = _boundaryKey.currentContext?.findRenderObject();
       if (renderObj is RenderRepaintBoundary && renderObj.hasSize) {
+        // Jika sedang kotor di debug/transisi widget, tunggu frame aktif selesai digambar dulu
+        if (renderObj.debugNeedsPaint) {
+          await WidgetsBinding.instance.endOfFrame;
+          if (!mounted) return null;
+        }
         try {
           return await renderObj.toImage(pixelRatio: dpr);
         } catch (_) {
-          // Coba sekali lagi setelah akhir frame berikutnya (mis. baru resume dari Recent Apps)
           await WidgetsBinding.instance.endOfFrame;
         }
       } else {
@@ -151,19 +145,34 @@ class _ThemeTransitionScopeState extends State<ThemeTransitionScope>
     }
 
     final disableAnimations =
-        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+        WidgetsBinding.instance.platformDispatcher.accessibilityFeatures
+                .disableAnimations ||
+            (MediaQuery.maybeDisableAnimationsOf(context) ?? false);
     if (disableAnimations) {
       applyTheme();
       return;
     }
 
-    // Jika transisi sebelumnya masih berjalan, hentikan bersih dan mulai transisi baru
+    // Jika transisi sebelumnya masih berjalan, hentikan bersih dan reset sebelum menangkap snapshot baru
     final myEpoch = ++_transitionEpoch;
-    if (_isTransitioning) {
+    if (_isTransitioning || _controller.isAnimating || _controller.value != 0.0) {
       _controller.stop();
+      _controller.reset();
       _disposeSnapshot();
-      _isTransitioning = false;
-      _useFallbackCurtain = false;
+      if (_isTransitioning && mounted) {
+        setState(() {
+          _isTransitioning = false;
+          _useFallbackCurtain = false;
+        });
+        await WidgetsBinding.instance.endOfFrame;
+      } else {
+        _isTransitioning = false;
+        _useFallbackCurtain = false;
+      }
+      if (!mounted || myEpoch != _transitionEpoch) {
+        if (mounted && myEpoch == _transitionEpoch) applyTheme();
+        return;
+      }
     }
 
     final prevPalette = widget.themeProvider.palette;
@@ -177,6 +186,9 @@ class _ThemeTransitionScopeState extends State<ThemeTransitionScope>
       return;
     }
 
+    // Pastikan controller selalu mulai dari 0.0 (dismissed) SEBELUM memasang snapshot,
+    // sehingga tidak ada listener status `dismissed` yang membatalkan animasi pada klik ke-2 dst.
+    _controller.reset();
     _disposeSnapshot();
     _snapshot = captured;
     _fallbackCurtainColor = prevBg;
@@ -187,24 +199,25 @@ class _ThemeTransitionScopeState extends State<ThemeTransitionScope>
 
     // Terapkan tema baru di lapisan bawah sementara snapshot tema lama menutupi di atasnya.
     applyTheme();
-    if (mounted) {
-      setState(() {});
-      try {
-        await _controller.forward(from: 0.0).orCancel;
-      } catch (_) {
-        // Dibatalkan oleh transisi baru atau lifecycle
-      } finally {
-        if (myEpoch == _transitionEpoch) {
-          _disposeSnapshot();
-          if (mounted) {
-            setState(() {
-              _isTransitioning = false;
-              _useFallbackCurtain = false;
-            });
-          } else {
+    if (!mounted) return;
+
+    setState(() {});
+    try {
+      await _controller.forward(from: 0.0).orCancel;
+    } catch (_) {
+      // Dibatalkan secara aman oleh transisi baru atau perubahan lifecycle
+    } finally {
+      if (myEpoch == _transitionEpoch) {
+        _disposeSnapshot();
+        _controller.reset();
+        if (mounted) {
+          setState(() {
             _isTransitioning = false;
             _useFallbackCurtain = false;
-          }
+          });
+        } else {
+          _isTransitioning = false;
+          _useFallbackCurtain = false;
         }
       }
     }
@@ -222,6 +235,7 @@ class _ThemeTransitionScopeState extends State<ThemeTransitionScope>
         ),
         if (_isTransitioning && (_snapshot != null || _useFallbackCurtain))
           IgnorePointer(
+            key: ValueKey<String>('theme_transition_overlay_${_activeStyle.name}'),
             child: AnimatedBuilder(
               animation: _controller,
               builder: (context, _) {
@@ -238,6 +252,7 @@ class _ThemeTransitionScopeState extends State<ThemeTransitionScope>
                     final t = Curves.easeInOutCubic.transform(raw);
                     return Stack(
                       fit: StackFit.expand,
+                      textDirection: TextDirection.ltr,
                       children: [
                         ClipPath(
                           clipper: _DiagonalSlashClipper(
