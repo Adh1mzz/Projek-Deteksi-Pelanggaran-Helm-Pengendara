@@ -51,7 +51,7 @@ class Settings(BaseSettings):
     max_file_size_mb: int = 10
     ocr_languages: str = "en"
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     gemini_verify_always: bool = False
     telegram_bot_username: str = "DeteksiPelanggaran_bot"
     host: str = "0.0.0.0"
