@@ -2,9 +2,11 @@ import 'dart:convert';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:http/http.dart' as http;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 
 import '../core/theme/app_theme.dart';
@@ -37,7 +39,23 @@ class _CityWeatherPreset {
   });
 }
 
-/// Widget Cuaca Beranda MotoCheck (Gradient card + Kota ↻ + Refresh + Expandable 5 jam).
+class _HourlyForecastItem {
+  final String hourLabel;
+  final int tempC;
+
+  const _HourlyForecastItem({
+    required this.hourLabel,
+    required this.tempC,
+  });
+}
+
+/// Widget Cuaca Beranda MotoCheck Real-Time GPS + Open-Meteo Live API.
+///
+/// - Meminta izin lokasi Android (`Permission.locationWhenInUse`) dan membaca koordinat GPS
+///   asli perangkat via `MethodChannel('id.motocheck.mobile/location')` + reverse geocoding.
+/// - Mengambil data cuaca saat ini & prakiraan 5 jam ke depan asli dari Open-Meteo API
+///   (`https://api.open-meteo.com/v1/forecast`).
+/// - Tetap menyediakan tombol `Kota ↻` sebagai fallback bila izin lokasi ditolak / GPS mati.
 class MalangWeatherCard extends StatefulWidget {
   const MalangWeatherCard({super.key});
 
@@ -46,6 +64,9 @@ class MalangWeatherCard extends StatefulWidget {
 }
 
 class _MalangWeatherCardState extends State<MalangWeatherCard> {
+  static const MethodChannel _locationChannel =
+      MethodChannel('id.motocheck.mobile/location');
+
   static const List<_CityWeatherPreset> _cities = [
     _CityWeatherPreset(
       name: 'Malang',
@@ -110,8 +131,14 @@ class _MalangWeatherCardState extends State<MalangWeatherCard> {
   ];
 
   int _cityIndex = 0;
+  bool _usingGps = false;
+  bool _locating = false;
   bool _expanded = false;
   bool _refreshing = false;
+
+  late String _locationName;
+  late double _lat;
+  late double _lon;
   late int _tempC;
   late int _humidity;
   late int _windKmh;
@@ -119,18 +146,29 @@ class _MalangWeatherCardState extends State<MalangWeatherCard> {
   late String _descId;
   late String _descEn;
   late String _kind;
+  List<_HourlyForecastItem> _hourlyItems = const [];
+
+  bool get _isFlutterTest =>
+      !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
 
   @override
   void initState() {
     super.initState();
     _applyPreset(_cities[0]);
-    final isTest = !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
-    if (!isTest) {
-      _fetchLiveWeather();
+    if (!_isFlutterTest) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _bootstrapLiveWeather();
+        }
+      });
     }
   }
 
   void _applyPreset(_CityWeatherPreset c) {
+    _usingGps = false;
+    _locationName = c.name;
+    _lat = c.lat;
+    _lon = c.lon;
     _tempC = c.temp;
     _humidity = c.hum;
     _windKmh = c.wind;
@@ -138,6 +176,126 @@ class _MalangWeatherCardState extends State<MalangWeatherCard> {
     _descId = c.descId;
     _descEn = c.descEn;
     _kind = c.kind;
+    _hourlyItems = const [];
+  }
+
+  Future<void> _bootstrapLiveWeather() async {
+    if (!kIsWeb && Platform.isAndroid) {
+      final ok = await _detectGpsAndFetchWeather(requestPermission: true);
+      if (ok) return;
+    }
+    await _fetchLiveWeather();
+  }
+
+  Future<bool> _detectGpsAndFetchWeather({
+    required bool requestPermission,
+    bool showFeedback = false,
+  }) async {
+    if (_locating || kIsWeb || !Platform.isAndroid) return false;
+    setState(() => _locating = true);
+    try {
+      var status = await Permission.locationWhenInUse.status;
+      if (!status.isGranted && requestPermission) {
+        status = await Permission.locationWhenInUse.request();
+      }
+
+      if (status.isPermanentlyDenied) {
+        if (showFeedback && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: const Text(
+                'Izin lokasi ditolak permanen. Aktifkan di Pengaturan untuk cuaca GPS real-time.',
+              ),
+              action: SnackBarAction(
+                label: 'Pengaturan',
+                onPressed: openAppSettings,
+              ),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+        return false;
+      }
+
+      if (!status.isGranted) {
+        if (showFeedback && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Izin lokasi belum diaktifkan. Menampilkan cuaca kota pilihan.',
+              ),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+        return false;
+      }
+
+      final raw = await _locationChannel
+          .invokeMapMethod<String, dynamic>('getCurrentLocation');
+      if (raw == null) return false;
+
+      final lat = (raw['lat'] as num?)?.toDouble();
+      final lon = (raw['lon'] as num?)?.toDouble();
+      if (lat == null || lon == null) return false;
+
+      var city = (raw['city'] ?? '').toString().trim();
+      if (city.isEmpty) {
+        city = await _reverseGeocodeFallback(lat, lon);
+      }
+      if (city.isEmpty) {
+        city = '${lat.toStringAsFixed(2)}, ${lon.toStringAsFixed(2)}';
+      }
+
+      if (!mounted) return false;
+      setState(() {
+        _usingGps = true;
+        _lat = lat;
+        _lon = lon;
+        _locationName = city;
+      });
+
+      await _fetchLiveWeather();
+      return true;
+    } catch (_) {
+      if (showFeedback && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'GPS perangkat belum aktif. Pastikan Lokasi (GPS) menyala lalu coba lagi.',
+            ),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+      return false;
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
+  }
+
+  Future<String> _reverseGeocodeFallback(double lat, double lon) async {
+    try {
+      final uri = Uri.parse(
+        'https://api.bigdatacloud.net/data/reverse-geocode-client'
+        '?latitude=$lat&longitude=$lon&localityLanguage=id',
+      );
+      final resp = await http.get(uri).timeout(const Duration(seconds: 5));
+      if (resp.statusCode == 200) {
+        final data = jsonDecode(resp.body) as Map<String, dynamic>;
+        final rawCity = (data['city'] ??
+                data['locality'] ??
+                data['principalSubdivision'] ??
+                '')
+            .toString()
+            .trim();
+        return rawCity
+            .replaceFirst(RegExp(r'^Kota\s+', caseSensitive: false), '')
+            .replaceFirst(RegExp(r'^Kabupaten\s+', caseSensitive: false), '')
+            .trim();
+      }
+    } catch (_) {}
+    return '';
   }
 
   void _cycleCity() {
@@ -145,26 +303,87 @@ class _MalangWeatherCardState extends State<MalangWeatherCard> {
       _cityIndex = (_cityIndex + 1) % _cities.length;
       _applyPreset(_cities[_cityIndex]);
     });
-    final isTest = !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
-    if (!isTest) {
+    if (!_isFlutterTest) {
       _fetchLiveWeather();
+    }
+  }
+
+  void _applyWmoCode(int code) {
+    if (code >= 95) {
+      _descId = 'Badai Petir';
+      _descEn = 'Thunderstorm';
+      _kind = 'rain';
+    } else if (code >= 80) {
+      _descId = 'Hujan Deras';
+      _descEn = 'Rain Showers';
+      _kind = 'rain';
+    } else if (code >= 61) {
+      _descId = 'Hujan';
+      _descEn = 'Rain';
+      _kind = 'rain';
+    } else if (code >= 51) {
+      _descId = 'Gerimis';
+      _descEn = 'Drizzle';
+      _kind = 'rain';
+    } else if (code >= 45) {
+      _descId = 'Berkabut';
+      _descEn = 'Foggy';
+      _kind = 'cloudy';
+    } else if (code >= 2) {
+      _descId = 'Berawan';
+      _descEn = 'Cloudy';
+      _kind = 'cloudy';
+    } else if (code == 1) {
+      _descId = 'Cerah Berawan';
+      _descEn = 'Mostly Clear';
+      _kind = 'cloudy';
+    } else {
+      _descId = 'Cerah';
+      _descEn = 'Clear';
+      _kind = 'clear';
     }
   }
 
   Future<void> _fetchLiveWeather() async {
     if (_refreshing) return;
-    final city = _cities[_cityIndex];
     setState(() => _refreshing = true);
     try {
       final uri = Uri.parse(
         'https://api.open-meteo.com/v1/forecast'
-        '?latitude=${city.lat}&longitude=${city.lon}'
-        '&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,weather_code',
+        '?latitude=${_lat.toStringAsFixed(4)}&longitude=${_lon.toStringAsFixed(4)}'
+        '&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,weather_code'
+        '&hourly=temperature_2m,weather_code'
+        '&timezone=auto&forecast_days=2',
       );
-      final resp = await http.get(uri).timeout(const Duration(seconds: 5));
+      final resp = await http.get(uri).timeout(const Duration(seconds: 7));
       if (resp.statusCode == 200 && mounted) {
         final data = jsonDecode(resp.body) as Map<String, dynamic>;
         final cur = data['current'] as Map<String, dynamic>?;
+        final hourly = data['hourly'] as Map<String, dynamic>?;
+
+        final parsedHourly = <_HourlyForecastItem>[];
+        if (hourly != null) {
+          final times = hourly['time'] as List<dynamic>?;
+          final temps = hourly['temperature_2m'] as List<dynamic>?;
+          if (times != null && temps != null) {
+            final now = DateTime.now();
+            for (var i = 0; i < times.length && i < temps.length; i++) {
+              final dt = DateTime.tryParse(times[i].toString());
+              final tVal = (temps[i] as num?)?.round();
+              if (dt == null || tVal == null) continue;
+              if (dt.isAfter(now)) {
+                parsedHourly.add(
+                  _HourlyForecastItem(
+                    hourLabel: '${dt.hour.toString().padLeft(2, '0')}:00',
+                    tempC: tVal,
+                  ),
+                );
+                if (parsedHourly.length >= 5) break;
+              }
+            }
+          }
+        }
+
         if (cur != null) {
           final code = (cur['weather_code'] as num?)?.toInt() ?? 2;
           setState(() {
@@ -174,22 +393,9 @@ class _MalangWeatherCardState extends State<MalangWeatherCard> {
             _windKmh = (cur['wind_speed_10m'] as num?)?.round() ?? _windKmh;
             _feelsLike =
                 (cur['apparent_temperature'] as num?)?.round() ?? _feelsLike;
-            if (code >= 61) {
-              _descId = 'Hujan';
-              _descEn = 'Rain';
-              _kind = 'rain';
-            } else if (code >= 45) {
-              _descId = 'Berkabut';
-              _descEn = 'Misty';
-              _kind = 'cloudy';
-            } else if (code >= 2) {
-              _descId = 'Berawan';
-              _descEn = 'Cloudy';
-              _kind = 'cloudy';
-            } else {
-              _descId = 'Cerah';
-              _descEn = 'Clear';
-              _kind = 'clear';
+            _applyWmoCode(code);
+            if (parsedHourly.isNotEmpty) {
+              _hourlyItems = parsedHourly;
             }
           });
         }
@@ -211,10 +417,19 @@ class _MalangWeatherCardState extends State<MalangWeatherCard> {
     } catch (_) {
       palette = AppTheme.paletteOf(AppThemePreset.emeraldPorcelain);
     }
-    final city = _cities[_cityIndex];
     final desc = strings.isEn ? _descEn : _descId;
     final baseHour = DateTime.now().hour;
-    const hourlyOffsets = [0, -1, -1, -2, -2];
+    const fallbackOffsets = [0, -1, -1, -2, -2];
+    final displayHourly = _hourlyItems.length >= 5
+        ? _hourlyItems
+        : [
+            for (var i = 0; i < 5; i++)
+              _HourlyForecastItem(
+                hourLabel:
+                    '${((baseHour + i + 1) % 24).toString().padLeft(2, '0')}:00',
+                tempC: _tempC + fallbackOffsets[i],
+              ),
+          ];
 
     return Container(
       decoration: BoxDecoration(
@@ -232,7 +447,6 @@ class _MalangWeatherCardState extends State<MalangWeatherCard> {
       clipBehavior: Clip.antiAlias,
       child: Stack(
         children: [
-          // Orb cahaya halus di pojok kanan atas (selaras .weather-card::after)
           Positioned(
             top: -45,
             right: -35,
@@ -267,7 +481,10 @@ class _MalangWeatherCardState extends State<MalangWeatherCard> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
+                              Wrap(
+                                spacing: 7,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
                                   Container(
                                     padding: const EdgeInsets.symmetric(
@@ -275,44 +492,56 @@ class _MalangWeatherCardState extends State<MalangWeatherCard> {
                                       vertical: 3,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: Colors.white.withValues(alpha: 0.16),
+                                      color:
+                                          Colors.white.withValues(alpha: 0.16),
                                       borderRadius: BorderRadius.circular(99),
                                     ),
                                     child: Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        const Icon(
-                                          LucideIcons.mapPin,
+                                        Icon(
+                                          _usingGps
+                                              ? LucideIcons.navigation
+                                              : LucideIcons.mapPin,
                                           size: 11,
-                                          color: Colors.white,
+                                          color: _usingGps
+                                              ? const Color(0xFF6EE7B7)
+                                              : Colors.white,
                                         ),
                                         const SizedBox(width: 4),
-                                        Text(
-                                          city.name,
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 10.5,
-                                            fontWeight: FontWeight.w800,
+                                        ConstrainedBox(
+                                          constraints: const BoxConstraints(
+                                            maxWidth: 115,
+                                          ),
+                                          child: Text(
+                                            _locationName,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w800,
+                                            ),
                                           ),
                                         ),
                                       ],
                                     ),
                                   ),
-                                  const SizedBox(width: 7),
-                                  Flexible(
-                                    child: Text(
-                                      _expanded
-                                          ? (strings.isEn ? 'Hide' : 'Sembunyikan')
-                                          : (strings.isEn
-                                              ? 'Tap details'
-                                              : 'Ketuk detail'),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: Colors.white.withValues(alpha: 0.78),
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w600,
-                                      ),
+                                  Text(
+                                    _expanded
+                                        ? (strings.isEn
+                                            ? 'Hide'
+                                            : 'Sembunyikan')
+                                        : (strings.isEn
+                                            ? 'Tap details'
+                                            : 'Ketuk detail'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.78),
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
                                     ),
                                   ),
                                 ],
@@ -339,7 +568,8 @@ class _MalangWeatherCardState extends State<MalangWeatherCard> {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        color: Colors.white.withValues(alpha: 0.84),
+                                        color: Colors.white
+                                            .withValues(alpha: 0.84),
                                         fontSize: 12.5,
                                         fontWeight: FontWeight.w700,
                                       ),
@@ -378,16 +608,57 @@ class _MalangWeatherCardState extends State<MalangWeatherCard> {
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
+                                Tooltip(
+                                  message: strings.isEn
+                                      ? 'Use Live GPS Location'
+                                      : 'Lokasi GPS Live',
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(8),
+                                    onTap: _locating
+                                        ? null
+                                        : () => _detectGpsAndFetchWeather(
+                                              requestPermission: true,
+                                              showFeedback: true,
+                                            ),
+                                    child: Container(
+                                      width: 24,
+                                      height: 24,
+                                      decoration: BoxDecoration(
+                                        color: _usingGps
+                                            ? const Color(0xFF10B981)
+                                                .withValues(alpha: 0.35)
+                                            : Colors.white
+                                                .withValues(alpha: 0.16),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: _locating
+                                          ? const Padding(
+                                              padding: EdgeInsets.all(5),
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 1.8,
+                                                color: Colors.white,
+                                              ),
+                                            )
+                                          : const Icon(
+                                              LucideIcons.locateFixed,
+                                              size: 12,
+                                              color: Colors.white,
+                                            ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
                                 InkWell(
                                   borderRadius: BorderRadius.circular(8),
                                   onTap: _cycleCity,
                                   child: Container(
                                     padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
+                                      horizontal: 6,
                                       vertical: 4,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: Colors.white.withValues(alpha: 0.16),
+                                      color:
+                                          Colors.white.withValues(alpha: 0.16),
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Text(
@@ -400,7 +671,7 @@ class _MalangWeatherCardState extends State<MalangWeatherCard> {
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 5),
+                                const SizedBox(width: 4),
                                 InkWell(
                                   borderRadius: BorderRadius.circular(8),
                                   onTap: _fetchLiveWeather,
@@ -408,7 +679,8 @@ class _MalangWeatherCardState extends State<MalangWeatherCard> {
                                     width: 24,
                                     height: 24,
                                     decoration: BoxDecoration(
-                                      color: Colors.white.withValues(alpha: 0.16),
+                                      color:
+                                          Colors.white.withValues(alpha: 0.16),
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: _refreshing
@@ -445,33 +717,37 @@ class _MalangWeatherCardState extends State<MalangWeatherCard> {
                             const SizedBox(height: 10),
                             Row(
                               children: [
-                                for (var i = 0; i < hourlyOffsets.length; i++)
+                                for (var i = 0; i < displayHourly.length; i++)
                                   Expanded(
                                     child: Container(
                                       margin: EdgeInsets.only(
-                                        right: i < hourlyOffsets.length - 1 ? 6 : 0,
+                                        right: i < displayHourly.length - 1
+                                            ? 6
+                                            : 0,
                                       ),
                                       padding: const EdgeInsets.symmetric(
                                         vertical: 7,
                                         horizontal: 4,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: Colors.white.withValues(alpha: 0.12),
+                                        color: Colors.white
+                                            .withValues(alpha: 0.12),
                                         borderRadius: BorderRadius.circular(12),
                                       ),
                                       child: Column(
                                         children: [
                                           Text(
-                                            '${((baseHour + i + 1) % 24).toString().padLeft(2, '0')}:00',
+                                            displayHourly[i].hourLabel,
                                             style: TextStyle(
-                                              color: Colors.white.withValues(alpha: 0.8),
+                                              color: Colors.white
+                                                  .withValues(alpha: 0.8),
                                               fontSize: 9.5,
                                               fontWeight: FontWeight.w600,
                                             ),
                                           ),
                                           const SizedBox(height: 3),
                                           Text(
-                                            '${_tempC + hourlyOffsets[i]}°',
+                                            '${displayHourly[i].tempC}°',
                                             style: const TextStyle(
                                               color: Colors.white,
                                               fontSize: 11.5,

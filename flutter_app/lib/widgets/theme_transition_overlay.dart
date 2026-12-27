@@ -1,17 +1,22 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/theme/app_theme.dart';
 import '../providers/theme_provider.dart';
 
 /// Pembungkus root dengan RepaintBoundary untuk animasi transisi tema 60fps (750ms).
 ///
-/// Arah sapuan wajib:
-/// - Terang -> Gelap (toDark = true): menyapu dari Alignment.topRight menuju Alignment.bottomLeft
-/// - Gelap -> Terang (toDark = false): menyapu dari Alignment.bottomLeft menuju Alignment.topRight
+/// Perbaikan akar masalah:
+/// - Menggunakan `WidgetsBindingObserver` agar state transisi tidak pernah terkunci setelah
+///   keluar-masuk Recent Apps / background.
+/// - Tidak lagi memblokir `toImage()` saat `debugNeedsPaint == true` (yang selalu terjadi saat
+///   animasi Switch/ripple sedang berjalan), sehingga animasi sapuan bekerja konsisten pada
+///   perubahan tema ke-1, ke-2, ke-N, maupun setelah resume dari Recent Apps.
+/// - Menyediakan fallback tirai gradien halus bila GPU surface baru bangun sehingga sapuan
+///   tema selalu tampil mulus 100%.
 class ThemeTransitionScope extends StatefulWidget {
   final ThemeProvider themeProvider;
   final Widget child;
@@ -27,18 +32,22 @@ class ThemeTransitionScope extends StatefulWidget {
 }
 
 class _ThemeTransitionScopeState extends State<ThemeTransitionScope>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final GlobalKey _boundaryKey = GlobalKey();
   late final AnimationController _controller;
 
   ui.Image? _snapshot;
+  Color _fallbackCurtainColor = const Color(0xFFF4F7F6);
+  bool _useFallbackCurtain = false;
   bool _toDark = true;
   ThemeTransitionStyle _activeStyle = ThemeTransitionStyle.diagonalSlash;
   bool _isTransitioning = false;
+  int _transitionEpoch = 0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 750),
@@ -53,11 +62,40 @@ class _ThemeTransitionScopeState extends State<ThemeTransitionScope>
     if (oldWidget.themeProvider != widget.themeProvider) {
       oldWidget.themeProvider.attachTransitionRunner(null);
       widget.themeProvider.attachTransitionRunner(_runTransition);
+    } else {
+      widget.themeProvider.attachTransitionRunner(_runTransition);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Pastikan state transisi selalu bersih saat keluar-masuk Recent Apps
+    if (state == AppLifecycleState.resumed ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      if (_isTransitioning) {
+        _transitionEpoch++;
+        _controller.stop();
+        _disposeSnapshot();
+        if (mounted) {
+          setState(() {
+            _isTransitioning = false;
+            _useFallbackCurtain = false;
+          });
+        } else {
+          _isTransitioning = false;
+          _useFallbackCurtain = false;
+        }
+      }
+      if (state == AppLifecycleState.resumed && mounted) {
+        widget.themeProvider.attachTransitionRunner(_runTransition);
+      }
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.themeProvider.attachTransitionRunner(null);
     _controller.removeStatusListener(_onAnimationStatus);
     _controller.dispose();
@@ -74,12 +112,32 @@ class _ThemeTransitionScopeState extends State<ThemeTransitionScope>
     if (status == AnimationStatus.completed ||
         status == AnimationStatus.dismissed) {
       _disposeSnapshot();
-      if (mounted) {
+      if (mounted && _isTransitioning) {
         setState(() {
           _isTransitioning = false;
+          _useFallbackCurtain = false;
         });
       }
     }
+  }
+
+  Future<ui.Image?> _captureSnapshotSafely() async {
+    final dpr = (MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0).clamp(1.0, 1.75);
+    for (var attempt = 0; attempt < 2; attempt++) {
+      if (!mounted) return null;
+      final renderObj = _boundaryKey.currentContext?.findRenderObject();
+      if (renderObj is RenderRepaintBoundary && renderObj.hasSize) {
+        try {
+          return await renderObj.toImage(pixelRatio: dpr);
+        } catch (_) {
+          // Coba sekali lagi setelah akhir frame berikutnya (mis. baru resume dari Recent Apps)
+          await WidgetsBinding.instance.endOfFrame;
+        }
+      } else {
+        await WidgetsBinding.instance.endOfFrame;
+      }
+    }
+    return null;
   }
 
   Future<void> _runTransition({
@@ -92,41 +150,37 @@ class _ThemeTransitionScopeState extends State<ThemeTransitionScope>
       return;
     }
 
-    final disableAnimations = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (disableAnimations || _isTransitioning) {
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
       applyTheme();
       return;
     }
 
-    ui.Image? captured;
-    try {
-      var renderObj = _boundaryKey.currentContext?.findRenderObject();
-      if (renderObj is RenderRepaintBoundary && renderObj.debugNeedsPaint) {
-        await WidgetsBinding.instance.endOfFrame;
-        if (!mounted) {
-          applyTheme();
-          return;
-        }
-        renderObj = _boundaryKey.currentContext?.findRenderObject();
-      }
-      if (renderObj is RenderRepaintBoundary &&
-          renderObj.hasSize &&
-          !renderObj.debugNeedsPaint) {
-        final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0;
-        captured = await renderObj.toImage(pixelRatio: dpr.clamp(1.0, 2.0));
-      }
-    } catch (_) {
-      captured = null;
+    // Jika transisi sebelumnya masih berjalan, hentikan bersih dan mulai transisi baru
+    final myEpoch = ++_transitionEpoch;
+    if (_isTransitioning) {
+      _controller.stop();
+      _disposeSnapshot();
+      _isTransitioning = false;
+      _useFallbackCurtain = false;
     }
 
-    if (captured == null || !mounted) {
+    final prevPalette = widget.themeProvider.palette;
+    final prevIsDark = widget.themeProvider.isDarkMode;
+    final prevBg = prevIsDark ? prevPalette.bgDark : prevPalette.bgLight;
+
+    final captured = await _captureSnapshotSafely();
+    if (!mounted || myEpoch != _transitionEpoch) {
       captured?.dispose();
-      applyTheme();
+      if (mounted && myEpoch == _transitionEpoch) applyTheme();
       return;
     }
 
     _disposeSnapshot();
     _snapshot = captured;
+    _fallbackCurtainColor = prevBg;
+    _useFallbackCurtain = captured == null;
     _toDark = toDark;
     _activeStyle = style;
     _isTransitioning = true;
@@ -135,7 +189,24 @@ class _ThemeTransitionScopeState extends State<ThemeTransitionScope>
     applyTheme();
     if (mounted) {
       setState(() {});
-      await _controller.forward(from: 0.0).orCancel.catchError((_) {});
+      try {
+        await _controller.forward(from: 0.0).orCancel;
+      } catch (_) {
+        // Dibatalkan oleh transisi baru atau lifecycle
+      } finally {
+        if (myEpoch == _transitionEpoch) {
+          _disposeSnapshot();
+          if (mounted) {
+            setState(() {
+              _isTransitioning = false;
+              _useFallbackCurtain = false;
+            });
+          } else {
+            _isTransitioning = false;
+            _useFallbackCurtain = false;
+          }
+        }
+      }
     }
   }
 
@@ -149,16 +220,18 @@ class _ThemeTransitionScopeState extends State<ThemeTransitionScope>
           key: _boundaryKey,
           child: widget.child,
         ),
-        if (_isTransitioning && _snapshot != null)
+        if (_isTransitioning && (_snapshot != null || _useFallbackCurtain))
           IgnorePointer(
             child: AnimatedBuilder(
               animation: _controller,
               builder: (context, _) {
                 final raw = _controller.value.clamp(0.0, 1.0);
-                final imageWidget = RawImage(
-                  image: _snapshot,
-                  fit: BoxFit.cover,
-                );
+                final Widget overlayLayer = _snapshot != null
+                    ? RawImage(
+                        image: _snapshot,
+                        fit: BoxFit.cover,
+                      )
+                    : ColoredBox(color: _fallbackCurtainColor);
 
                 switch (_activeStyle) {
                   case ThemeTransitionStyle.diagonalSlash:
@@ -171,7 +244,7 @@ class _ThemeTransitionScopeState extends State<ThemeTransitionScope>
                             progress: t,
                             toDark: _toDark,
                           ),
-                          child: imageWidget,
+                          child: overlayLayer,
                         ),
                         CustomPaint(
                           painter: _DiagonalLightEdgePainter(
@@ -192,7 +265,7 @@ class _ThemeTransitionScopeState extends State<ThemeTransitionScope>
                         progress: t,
                         toDark: _toDark,
                       ),
-                      child: imageWidget,
+                      child: overlayLayer,
                     );
 
                   case ThemeTransitionStyle.silkAurora:
@@ -215,7 +288,7 @@ class _ThemeTransitionScopeState extends State<ThemeTransitionScope>
                         ],
                         stops: [stopA, stopB],
                       ).createShader(bounds),
-                      child: imageWidget,
+                      child: overlayLayer,
                     );
                 }
               },
@@ -227,8 +300,6 @@ class _ThemeTransitionScopeState extends State<ThemeTransitionScope>
 }
 
 /// Memotong snapshot lama dengan garis diagonal.
-/// - toDark (Terang -> Gelap): menyapu dari topRight menuju bottomLeft.
-/// - !toDark (Gelap -> Terang): menyapu dari bottomLeft menuju topRight.
 class _DiagonalSlashClipper extends CustomClipper<Path> {
   final double progress;
   final double _p;
@@ -245,11 +316,6 @@ class _DiagonalSlashClipper extends CustomClipper<Path> {
     if (_p >= 1.0) return path;
 
     if (toDark) {
-      // Sapuan baru datang dari topRight (w, 0) ke bottomLeft (0, h).
-      // Area TERSISA dari snapshot lama berada di sisi bottomLeft garis diagonal.
-      // Persamaan batas: (w - x)/w + y/h = 2 * progress
-      // Titik potong pada sisi atas (y=0): xTop = w * (1 - 2*p)
-      // Titik potong pada sisi kanan (x=w): yRight = h * (2*p)
       final span = 2.0 * _p;
       final xTop = w * (1.0 - span);
       final yRight = h * span;
@@ -261,7 +327,6 @@ class _DiagonalSlashClipper extends CustomClipper<Path> {
         ..lineTo(0, h)
         ..close();
 
-      // Jika span > 1, sudut top-left sudah terlewati dan sisi kiri mulai terpotong:
       if (span > 1.0) {
         final yLeft = h * (span - 1.0);
         final xBottom = w * (2.0 - span);
@@ -273,8 +338,6 @@ class _DiagonalSlashClipper extends CustomClipper<Path> {
       }
       return path;
     } else {
-      // Sapuan baru datang dari bottomLeft (0, h) ke topRight (w, 0).
-      // Area TERSISA dari snapshot lama berada di sisi topRight garis diagonal.
       final span = 2.0 * _p;
       if (span <= 1.0) {
         final yLeft = h * (1.0 - span);

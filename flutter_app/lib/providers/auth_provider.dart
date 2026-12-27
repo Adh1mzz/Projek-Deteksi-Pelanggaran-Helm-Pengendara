@@ -179,6 +179,54 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  /// Menyelesaikan login Google dari callback deep link `motocheck://auth/google?access_token=...`.
+  Future<bool> completeGoogleOAuthDeepLink(String rawUri) async {
+    final uri = Uri.tryParse(rawUri.trim());
+    if (uri == null || uri.scheme.toLowerCase() != 'motocheck') {
+      return false;
+    }
+
+    final errorParam = (uri.queryParameters['error'] ?? '').trim();
+    if (errorParam.isNotEmpty) {
+      _errorMessage = errorParam == 'access_denied'
+          ? 'Masuk dengan Google dibatalkan.'
+          : 'Login Google gagal ($errorParam). Silakan coba lagi.';
+      notifyListeners();
+      return false;
+    }
+
+    final access = (uri.queryParameters['access_token'] ?? '').trim();
+    final refresh = (uri.queryParameters['refresh_token'] ?? '').trim();
+    if (access.isEmpty) {
+      _errorMessage = 'Token autentikasi Google tidak diterima dari server.';
+      notifyListeners();
+      return false;
+    }
+
+    _isLoading = true;
+    _errorMessage = null;
+    _lastGoogleConfigError = null;
+    notifyListeners();
+
+    try {
+      await _storageService.saveTokens(
+        accessToken: access,
+        refreshToken: refresh.isNotEmpty ? refresh : access,
+      );
+      _accessToken = access;
+      final profile = await _profileService.fetchProfile(access);
+      _user = profile;
+      await _storageService.saveCachedUser(profile);
+      return true;
+    } catch (e) {
+      _errorMessage = 'Gagal memuat profil setelah login Google: $e';
+      return false;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
   Future<bool> loginWithApple() async {
     _isLoading = true;
     _errorMessage = null;

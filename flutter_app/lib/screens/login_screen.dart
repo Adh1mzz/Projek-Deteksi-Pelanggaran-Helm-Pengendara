@@ -7,6 +7,7 @@ import 'package:flutter/services.dart'
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
+import '../core/constants/api_config.dart';
 import '../core/theme/app_theme.dart';
 import '../providers/auth_provider.dart';
 import '../providers/theme_provider.dart';
@@ -23,6 +24,8 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen>
     with SingleTickerProviderStateMixin {
+  static const MethodChannel _oauthChannel =
+      MethodChannel('id.motocheck.mobile/oauth');
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -57,10 +60,58 @@ class _LoginScreenState extends State<LoginScreen>
       curve: const Interval(0.08, 0.55, curve: Curves.easeOutCubic),
     );
     _entryController.forward();
+    _initOAuthDeepLinkListener();
+  }
+
+  void _initOAuthDeepLinkListener() {
+    if (kIsWeb || !Platform.isAndroid) return;
+    _oauthChannel.setMethodCallHandler((call) async {
+      if (call.method == 'onOAuthDeepLink' && call.arguments is String) {
+        await _handleOAuthDeepLink(call.arguments as String);
+      }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      try {
+        final pending =
+            await _oauthChannel.invokeMethod<String>('getPendingOAuthDeepLink');
+        if (pending != null && pending.isNotEmpty && mounted) {
+          await _handleOAuthDeepLink(pending);
+        }
+      } catch (_) {}
+    });
+  }
+
+  Future<void> _handleOAuthDeepLink(String rawUri) async {
+    if (!mounted) return;
+    final auth = context.read<AuthProvider>();
+    final ok = await auth.completeGoogleOAuthDeepLink(rawUri);
+    if (!mounted) return;
+    if (ok) {
+      _goToDashboard();
+    } else if (auth.errorMessage != null) {
+      _showSnack(auth.errorMessage!, isError: true);
+    }
+  }
+
+  Future<bool> _launchBrowserGoogleOAuth() async {
+    if (kIsWeb || !Platform.isAndroid) return false;
+    try {
+      final opened = await _oauthChannel.invokeMethod<bool>(
+        'openExternalUrl',
+        {'url': '${ApiConfig.baseUrl}/api/v1/auth/google/mobile-start'},
+      );
+      return opened == true;
+    } catch (_) {
+      return false;
+    }
   }
 
   @override
   void dispose() {
+    if (!kIsWeb && Platform.isAndroid) {
+      _oauthChannel.setMethodCallHandler(null);
+    }
     _entryController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
@@ -143,6 +194,17 @@ class _LoginScreenState extends State<LoginScreen>
       // Pengguna menutup dialog pilih akun Google secara normal: jangan tampilkan snackbar error
       return;
     } else if (auth.lastGoogleConfigError != null) {
+      // Fallback otomatis mulus ke Google OAuth via Browser -> deep link motocheck://auth/google
+      final launched = await _launchBrowserGoogleOAuth();
+      if (!mounted) return;
+      if (launched) {
+        _showSnack(
+          'Melanjutkan login Google lewat browser — Anda akan otomatis kembali ke MotoCheck.',
+          isError: false,
+        );
+        return;
+      }
+
       final cfgErr = auth.lastGoogleConfigError!;
       await showDialog<void>(
         context: context,
@@ -167,12 +229,7 @@ class _LoginScreenState extends State<LoginScreen>
             TextButton(
               onPressed: () async {
                 Navigator.of(ctx).pop();
-                const ch = MethodChannel('id.cekhelm.mobile/oauth');
-                try {
-                  await ch.invokeMethod<bool>('openExternalUrl', {
-                    'url': 'https://penilangan.ilhams.my.id/api/v1/auth/google/mobile-start',
-                  });
-                } catch (_) {}
+                await _launchBrowserGoogleOAuth();
               },
               child: const Text('Masuk via Browser'),
             ),
