@@ -507,4 +507,10 @@ class HelmetPlateDetector:
         else:
             helmet_status = "unknown"
 
+        from app.gemini_verifier import verify_with_gemini
+
+        verified = verify_with_gemini(image_bytes, helmet_status, plate_numbers, final_detections)
+        if verified is not None:
+            helmet_status, plate_numbers = verified
+
         return final_detections, plate_numbers, helmet_status

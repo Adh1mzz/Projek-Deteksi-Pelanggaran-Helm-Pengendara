@@ -50,6 +50,8 @@ class Settings(BaseSettings):
     rider_max_aspect_ratio: float = 3.05
     max_file_size_mb: int = 10
     ocr_languages: str = "en"
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
     telegram_bot_username: str = "DeteksiPelanggaran_bot"
     host: str = "0.0.0.0"
     port: int = 8000
