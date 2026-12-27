@@ -1,15 +1,19 @@
-"""Modul pendukung visual prompting (Set-of-Mark) & rekonsiliasi bounding box untuk Gemini Vision.
+"""Modul pendukung grounding presisi & rekonsiliasi bounding box untuk Gemini Vision.
 
 Bertugas:
-1. Menggambar kotak kandidat YOLOv11 bernomor (#1, #2, ...) di atas salinan foto agar Gemini
-   dapat mengaudit setiap kotak satu per satu (menghapus polisi berdiri/pejalan kaki/false positive,
-   memperbaiki label helm yang tertukar, dan menangkap pengendara yang terlewat).
-2. Merekonsiliasi hasil audit per-sepeda-motor Gemini ke dalam daftar DetectionItem final
-   sehingga kotak visual di foto, daftar Ringkasan Per Pengendara, dan ke-6 angka metrik
-   100% konsisten tanpa kontradiksi.
+1. Menyiapkan foto bersih beresolusi optimal (<= 1280px) untuk analisis mendalam Gemini Vision.
+2. Mem-parsing hasil inventaris terstruktur per sepeda motor (`motorcycles[]`) termasuk:
+   - `rider_box_2d` (kotak kendaraan + pengendara)
+   - `occupants[].head_box_2d` (kotak kepala/helm tiap pengemudi, pembonceng, & anak di depan)
+   - `mirror_boxes_2d` (kotak kaca spion asli di stang, menggantikan heuristik OpenCV yang melenceng)
+   - `plate_box_2d` & `plate_text` (plat TNKB Indonesia tervalidasi, menyaring OCR sampah seperti "II 5")
+3. Membangun ulang daftar `DetectionItem` final secara ketat (strict whitelist dari motor terverifikasi),
+   sehingga 0 kotak nyasar di polisi berdiri/pejalan kaki, 0 spion melenceng ke lengan/bahu, dan
+   kotak visual, daftar Ringkasan Per Pengendara, serta 6 kartu statistik 100% sinkron.
 """
 
 from dataclasses import dataclass, field
+import re
 from typing import Any, Dict, List, Optional, Tuple
 
 import cv2
@@ -17,14 +21,9 @@ import numpy as np
 
 from app.schemas import BoundingBox, DetectionItem
 
-_AUDITABLE_LABELS = {"rider", "with_helmet", "without_helmet", "number_plate"}
+_VALID_TNKB_RE = re.compile(r"^[A-Z]{1,2}\s?\d{1,4}(\s?[A-Z]{1,3})?$")
 
-_LABEL_COLORS_BGR = {
-    "rider": (0, 165, 255),          # Oranye
-    "with_helmet": (60, 180, 75),    # Hijau
-    "without_helmet": (40, 40, 235), # Merah
-    "number_plate": (235, 180, 40),  # Biru muda
-}
+_AUDITABLE_LABELS = {"rider", "with_helmet", "without_helmet", "number_plate"}
 
 
 @dataclass
@@ -47,7 +46,9 @@ class GroundedMotorcycle:
     position: str
     rider_box_2d: Optional[List[float]] = None  # [ymin, xmin, ymax, xmax] 0..1000
     occupants: List[GroundedOccupant] = field(default_factory=list)
+    mirror_boxes_2d: List[List[float]] = field(default_factory=list)
     visible_mirrors: int = 0
+    plate_box_2d: Optional[List[float]] = None
     plate_text: str = ""
 
 
@@ -92,16 +93,16 @@ def _norm_1000_to_pixel_bbox(
     box_2d: Optional[List[float]],
     img_w: int,
     img_h: int,
+    min_px: float = 6.0,
 ) -> Optional[BoundingBox]:
     """Konversi [ymin, xmin, ymax, xmax] skala 0..1000 milik Gemini menjadi BoundingBox piksel."""
-    if not isinstance(box_2d, (list, tuple)) or len(box_2d) != 4:
+    if not isinstance(box_2d, (list, tuple)) or len(box_2d) != 4 or img_w <= 0 or img_h <= 0:
         return None
     try:
         ymin, xmin, ymax, xmax = [float(v) for v in box_2d]
     except (TypeError, ValueError):
         return None
 
-    # Normalisasi otomatis jika model kadang mengembalikan skala 0..1
     if max(abs(ymin), abs(xmin), abs(ymax), abs(xmax)) <= 1.0:
         ymin, xmin, ymax, xmax = ymin * 1000.0, xmin * 1000.0, ymax * 1000.0, xmax * 1000.0
 
@@ -109,7 +110,7 @@ def _norm_1000_to_pixel_bbox(
     y1 = _clamp(ymin / 1000.0 * img_h, 0.0, float(img_h))
     x2 = _clamp(xmax / 1000.0 * img_w, 0.0, float(img_w))
     y2 = _clamp(ymax / 1000.0 * img_h, 0.0, float(img_h))
-    if (x2 - x1) < 8.0 or (y2 - y1) < 8.0:
+    if (x2 - x1) < min_px or (y2 - y1) < min_px:
         return None
     return BoundingBox(
         x1=round(x1, 2),
@@ -117,6 +118,20 @@ def _norm_1000_to_pixel_bbox(
         x2=round(x2, 2),
         y2=round(y2, 2),
     )
+
+
+def clean_tnkb_text(raw_text: str) -> str:
+    """Bersihkan dan validasi format plat nomor Indonesia (buang OCR rusak seperti 'II 5')."""
+    txt = re.sub(r"[^A-Z0-9 ]+", " ", (raw_text or "").upper())
+    txt = re.sub(r"\s+", " ", txt).strip()
+    if not txt:
+        return ""
+    if _VALID_TNKB_RE.match(txt):
+        # Tolak pola angka sangat pendek tanpa kode wilayah yang sah (mis. 'I 5')
+        digits = re.sub(r"\D", "", txt)
+        if len(digits) >= 2:
+            return txt
+    return ""
 
 
 def prepare_clean_jpeg(image_bytes: bytes, max_side: int = 1280) -> Tuple[bytes, int, int]:
@@ -135,91 +150,35 @@ def prepare_clean_jpeg(image_bytes: bytes, max_side: int = 1280) -> Tuple[bytes,
         )
     else:
         resized = img
-    ok, buf = cv2.imencode(".jpg", resized, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
+    ok, buf = cv2.imencode(".jpg", resized, [int(cv2.IMWRITE_JPEG_QUALITY), 90])
     return (buf.tobytes() if ok else image_bytes), orig_w, orig_h
 
 
-def render_som_image(
-    image_bytes: bytes,
+def build_yolo_hint_legend(
     detections: List[DetectionItem],
-    max_side: int = 1280,
-) -> Tuple[Optional[bytes], Dict[int, int], str, int, int]:
-    """
-    Gambar kotak Set-of-Mark bernomor (#1, #2, ...) pada salinan foto.
-
-    Mengembalikan:
-      - som_jpeg_bytes: bytes JPEG beranotasi (atau None jika gambar tidak valid / tidak ada kotak)
-      - id_to_det_idx: pemetaan box_id (1-based) -> indeks di list `detections`
-      - legend_text: ringkasan teks tiap ID kotak dalam skala [ymin, xmin, ymax, xmax] 0..1000
-      - orig_w, orig_h: dimensi asli foto
-    """
-    np_arr = np.frombuffer(image_bytes, np.uint8)
-    img = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
-    if img is None:
-        return None, {}, "", 0, 0
-
-    orig_h, orig_w = img.shape[:2]
-    scale = min(1.0, float(max_side) / float(max(orig_w, orig_h, 1)))
-    canvas = (
-        cv2.resize(
-            img,
-            (max(1, int(orig_w * scale)), max(1, int(orig_h * scale))),
-            interpolation=cv2.INTER_AREA,
-        )
-        if scale < 1.0
-        else img.copy()
-    )
-
+    img_w: int,
+    img_h: int,
+) -> Tuple[Dict[int, int], str]:
+    """Bangun teks referensi ringan kotak YOLO (tanpa mengotori gambar yang dikirim ke Gemini)."""
     id_to_det_idx: Dict[int, int] = {}
-    legend_lines: List[str] = []
+    lines: List[str] = []
+    if img_w <= 0 or img_h <= 0:
+        return id_to_det_idx, ""
     next_id = 1
-
     for idx, det in enumerate(detections):
         if det.label not in _AUDITABLE_LABELS:
             continue
-        box_id = next_id
-        next_id += 1
-        id_to_det_idx[box_id] = idx
-
+        id_to_det_idx[next_id] = idx
         b = det.bbox
-        x1 = int(round(b.x1 * scale))
-        y1 = int(round(b.y1 * scale))
-        x2 = int(round(b.x2 * scale))
-        y2 = int(round(b.y2 * scale))
-        color = _LABEL_COLORS_BGR.get(det.label, (255, 255, 255))
-
-        cv2.rectangle(canvas, (x1, y1), (x2, y2), color, 2)
-        tag = f"#{box_id}:{det.label}"
-        (tw, th), _ = cv2.getTextSize(tag, cv2.FONT_HERSHEY_SIMPLEX, 0.45, 1)
-        ty = max(th + 6, y1)
-        cv2.rectangle(canvas, (x1, ty - th - 6), (x1 + tw + 6, ty), color, -1)
-        cv2.putText(
-            canvas,
-            tag,
-            (x1 + 3, ty - 4),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.45,
-            (255, 255, 255),
-            1,
-            cv2.LINE_AA,
+        ymin_n = int(round(b.y1 / img_h * 1000))
+        xmin_n = int(round(b.x1 / img_w * 1000))
+        ymax_n = int(round(b.y2 / img_h * 1000))
+        xmax_n = int(round(b.x2 / img_w * 1000))
+        lines.append(
+            f"- #{next_id}: {det.label} (conf={det.confidence:.2f}, box=[{ymin_n},{xmin_n},{ymax_n},{xmax_n}])"
         )
-
-        ymin_n = int(round(b.y1 / max(1, orig_h) * 1000))
-        xmin_n = int(round(b.x1 / max(1, orig_w) * 1000))
-        ymax_n = int(round(b.y2 / max(1, orig_h) * 1000))
-        xmax_n = int(round(b.x2 / max(1, orig_w) * 1000))
-        legend_lines.append(
-            f"- #{box_id}: label={det.label}, conf={det.confidence:.2f}, "
-            f"box_2d=[{ymin_n},{xmin_n},{ymax_n},{xmax_n}]"
-        )
-
-    if not id_to_det_idx:
-        return None, {}, "", orig_w, orig_h
-
-    ok, buf = cv2.imencode(".jpg", canvas, [int(cv2.IMWRITE_JPEG_QUALITY), 85])
-    if not ok:
-        return None, id_to_det_idx, "\n".join(legend_lines), orig_w, orig_h
-    return buf.tobytes(), id_to_det_idx, "\n".join(legend_lines), orig_w, orig_h
+        next_id += 1
+    return id_to_det_idx, "\n".join(lines)
 
 
 def _sanitize_int(value: Any, default: int = 0, max_val: int = 50) -> int:
@@ -240,78 +199,71 @@ def _build_mirror_status(mirror_count: int, vehicle_count: int) -> str:
 
 
 def parse_audit_json(raw: Dict[str, Any]) -> Optional[GeminiAuditPayload]:
-    """Parse JSON terstruktur dari Gemini secara defensif."""
+    """Parse JSON terstruktur per-motor dari Gemini secara defensif."""
     if not isinstance(raw, dict):
         return None
 
     motos_raw = raw.get("motorcycles")
-    audits_raw = raw.get("box_audits")
-    if not isinstance(motos_raw, list) and not isinstance(audits_raw, list):
+    if not isinstance(motos_raw, list):
         return None
 
     motorcycles: List[GroundedMotorcycle] = []
-    if isinstance(motos_raw, list):
-        for m in motos_raw:
-            if not isinstance(m, dict):
-                continue
-            occ_list: List[GroundedOccupant] = []
-            raw_occs = m.get("occupants")
-            if isinstance(raw_occs, list):
-                for occ in raw_occs:
-                    if not isinstance(occ, dict):
-                        continue
-                    wearing = occ.get("wearing_helmet")
-                    if isinstance(wearing, str):
-                        wearing_bool = wearing.strip().lower() in ("true", "yes", "ya", "1", "with_helmet")
-                    else:
-                        wearing_bool = bool(wearing)
-                    hb = occ.get("head_box_2d")
-                    occ_list.append(
-                        GroundedOccupant(
-                            role=str(occ.get("role", "driver")).strip().lower() or "driver",
-                            wearing_helmet=wearing_bool,
-                            headgear_desc=str(occ.get("headgear_desc", "")).strip(),
-                            head_box_2d=hb if isinstance(hb, list) and len(hb) == 4 else None,
-                        )
+    for m in motos_raw:
+        if not isinstance(m, dict):
+            continue
+        occ_list: List[GroundedOccupant] = []
+        raw_occs = m.get("occupants")
+        if isinstance(raw_occs, list):
+            for occ in raw_occs:
+                if not isinstance(occ, dict):
+                    continue
+                wearing = occ.get("wearing_helmet")
+                if isinstance(wearing, str):
+                    wearing_bool = wearing.strip().lower() in (
+                        "true",
+                        "yes",
+                        "ya",
+                        "1",
+                        "with_helmet",
                     )
-            if not occ_list:
-                # Motor kosong / terparkir tanpa pengendara tidak dihitung sebagai pengendara aktif
-                continue
-            rb = m.get("rider_box_2d")
-            motorcycles.append(
-                GroundedMotorcycle(
-                    position=str(m.get("position", "")).strip(),
-                    rider_box_2d=rb if isinstance(rb, list) and len(rb) == 4 else None,
-                    occupants=occ_list,
-                    visible_mirrors=_sanitize_int(m.get("visible_mirrors"), 0, max_val=2),
-                    plate_text=str(m.get("plate_text", "")).strip().upper(),
+                else:
+                    wearing_bool = bool(wearing)
+                hb = occ.get("head_box_2d")
+                occ_list.append(
+                    GroundedOccupant(
+                        role=str(occ.get("role", "driver")).strip().lower() or "driver",
+                        wearing_helmet=wearing_bool,
+                        headgear_desc=str(occ.get("headgear_desc", "")).strip(),
+                        head_box_2d=hb if isinstance(hb, list) and len(hb) == 4 else None,
+                    )
                 )
-            )
+        if not occ_list:
+            continue
 
-    box_audits: List[BoxAuditEntry] = []
-    if isinstance(audits_raw, list):
-        for entry in audits_raw:
-            if not isinstance(entry, dict):
-                continue
-            try:
-                bid = int(entry.get("id"))
-            except (TypeError, ValueError):
-                continue
-            verdict = str(entry.get("verdict", "keep")).strip().lower()
-            if verdict not in (
-                "keep",
-                "reject",
-                "flip_to_with_helmet",
-                "flip_to_without_helmet",
-            ):
-                verdict = "keep"
-            box_audits.append(
-                BoxAuditEntry(
-                    box_id=bid,
-                    verdict=verdict,
-                    reason=str(entry.get("reason", "")).strip(),
-                )
+        raw_mirrors = m.get("mirror_boxes_2d")
+        mirror_boxes: List[List[float]] = []
+        if isinstance(raw_mirrors, list):
+            for mb in raw_mirrors[:2]:  # Maksimal 2 spion per unit sepeda motor
+                if isinstance(mb, list) and len(mb) == 4:
+                    mirror_boxes.append(mb)
+
+        rb = m.get("rider_box_2d")
+        pb = m.get("plate_box_2d")
+        vis_m = _sanitize_int(m.get("visible_mirrors"), len(mirror_boxes), max_val=2)
+        if mirror_boxes:
+            vis_m = max(vis_m, len(mirror_boxes))
+
+        motorcycles.append(
+            GroundedMotorcycle(
+                position=str(m.get("position", "")).strip(),
+                rider_box_2d=rb if isinstance(rb, list) and len(rb) == 4 else None,
+                occupants=occ_list,
+                mirror_boxes_2d=mirror_boxes,
+                visible_mirrors=min(2, vis_m),
+                plate_box_2d=pb if isinstance(pb, list) and len(pb) == 4 else None,
+                plate_text=clean_tnkb_text(str(m.get("plate_text", ""))),
             )
+        )
 
     ignored_raw = raw.get("ignored_non_riders")
     ignored = (
@@ -319,14 +271,23 @@ def parse_audit_json(raw: Dict[str, Any]) -> Optional[GeminiAuditPayload]:
         if isinstance(ignored_raw, list)
         else []
     )
-    top_plate = str(raw.get("plate_text", "")).strip().upper()
+    top_plate = clean_tnkb_text(str(raw.get("plate_text", "")))
 
     return GeminiAuditPayload(
         motorcycles=motorcycles,
-        box_audits=box_audits,
+        box_audits=[],
         ignored_non_riders=ignored,
         plate_text=top_plate,
     )
+
+
+def _dedup_boxes(items: List[DetectionItem], iou_thresh: float) -> List[DetectionItem]:
+    kept: List[DetectionItem] = []
+    for cand in sorted(items, key=lambda d: d.confidence, reverse=True):
+        if any(_box_iou(cand.bbox, k.bbox) >= iou_thresh for k in kept):
+            continue
+        kept.append(cand)
+    return kept
 
 
 def reconcile_detections_with_audit(
@@ -338,122 +299,136 @@ def reconcile_detections_with_audit(
     img_h: int,
 ) -> Tuple[List[DetectionItem], List[str], str, Dict[str, Any]]:
     """
-    Rekonsiliasi kotak deteksi YOLOv11 dengan hasil audit Gemini Vision:
-    1. Hapus seluruh kotak YOLO yang ditolak (polisi berdiri, pejalan kaki, false positive)
-       beserta kotak helm/spion yang berada di dalam kotak rider yang ditolak.
-    2. Koreksi label kotak kepala yang tertukar (flip_to_with_helmet / flip_to_without_helmet).
-    3. Sinkronkan kotak rider & kepala dari daftar `motorcycles` Gemini agar pengendara
-       yang terlewat YOLO ikut tergambar, dan status kotak 100% cocok dengan hitungan.
-    4. Hitung seluruh 6 metrik secara deterministik dari `audit.motorcycles`.
+    Rekonsiliasi STRICT WHITELIST berbasis daftar `audit.motorcycles`:
+    - HANYA membangun kotak untuk sepeda motor, kepala/helm, spion stang, dan plat nomor
+      yang terverifikasi oleh Gemini (menghapus 100% kotak nyasar di polisi berdiri,
+      pejalan kaki, maupun spion OpenCV palsu di lengan/bahu).
+    - Memanfaatkan kotak plat YOLO yang ketat bila berada di dalam motor terverifikasi,
+      serta memprioritaskan teks TNKB valid (menghapus hasil OCR sampah seperti 'II 5').
+    - Menghitung seluruh 6 metrik secara deterministik dari `audit.motorcycles`.
     """
-    verdict_by_det_idx: Dict[int, str] = {}
-    for entry in audit.box_audits:
-        det_idx = id_to_det_idx.get(entry.box_id)
-        if det_idx is not None:
-            verdict_by_det_idx[det_idx] = entry.verdict
+    yolo_plates = [d for d in detections if d.label == "number_plate"]
+    yolo_riders = [d for d in detections if d.label == "rider"]
 
-    # 1. Kumpulkan kotak rider yang ditolak (mis. polisi / pejalan kaki)
-    rejected_rider_boxes: List[BoundingBox] = []
-    for idx, det in enumerate(detections):
-        if det.label == "rider" and verdict_by_det_idx.get(idx) == "reject":
-            rejected_rider_boxes.append(det.bbox)
+    final_riders: List[DetectionItem] = []
+    final_heads: List[DetectionItem] = []
+    final_mirrors: List[DetectionItem] = []
+    final_plates: List[DetectionItem] = []
+    used_yolo_plate_idx = set()
 
-    # 2. Saring & koreksi deteksi YOLO yang ada
-    cleaned: List[DetectionItem] = []
-    for idx, det in enumerate(detections):
-        verdict = verdict_by_det_idx.get(idx, "keep")
-        if verdict == "reject":
-            continue
+    for moto in audit.motorcycles:
+        # 1. Kotak Pengendara + Motor (`rider`)
+        rbox = _norm_1000_to_pixel_bbox(moto.rider_box_2d, img_w, img_h, min_px=16.0)
+        if rbox is not None:
+            # Jika ada kotak YOLO rider yang sangat berimpit (IoU >= 0.55), pakai batas gabungan yang ketat
+            best_yr: Optional[DetectionItem] = None
+            best_iou = 0.0
+            for yr in yolo_riders:
+                iou = _box_iou(rbox, yr.bbox)
+                if iou > best_iou:
+                    best_iou = iou
+                    best_yr = yr
+            chosen_rbox = best_yr.bbox if (best_yr is not None and best_iou >= 0.60) else rbox
+            final_riders.append(
+                DetectionItem(
+                    label="rider",
+                    confidence=0.94,
+                    bbox=chosen_rbox,
+                    plate_text=None,
+                )
+            )
+        else:
+            chosen_rbox = None
 
-        # Jika deteksi helm/spion/plat berada di dalam kotak rider yang ditolak (polisi/pejalan kaki), hapus juga!
-        if det.label in ("with_helmet", "without_helmet", "spion"):
-            if any(_center_inside(det.bbox, rb, pad_ratio=0.10) for rb in rejected_rider_boxes):
+        # 2. Kotak Kepala / Helm (`with_helmet` / `without_helmet`) — 1 kotak presisi per orang!
+        for occ in moto.occupants:
+            target_lbl = "with_helmet" if occ.wearing_helmet else "without_helmet"
+            hbox = _norm_1000_to_pixel_bbox(occ.head_box_2d, img_w, img_h, min_px=8.0)
+            if hbox is None:
                 continue
-
-        if det.label in ("with_helmet", "without_helmet"):
-            if verdict == "flip_to_with_helmet":
-                det = det.model_copy(update={"label": "with_helmet"})
-            elif verdict == "flip_to_without_helmet":
-                det = det.model_copy(update={"label": "without_helmet"})
-
-        cleaned.append(det)
-
-    # 3. Sinkronkan kotak grounded dari daftar `motorcycles` Gemini
-    if img_w > 0 and img_h > 0 and audit.motorcycles:
-        kept_riders = [d for d in cleaned if d.label == "rider"]
-        kept_heads = [d for d in cleaned if d.label in ("with_helmet", "without_helmet")]
-        kept_others = [d for d in cleaned if d.label not in ("rider", "with_helmet", "without_helmet")]
-
-        # Hapus kotak kepala "yatim" yang tidak cocok dengan motor mana pun jika Gemini punya koordinat grounded
-        grounded_rider_boxes: List[BoundingBox] = []
-        for moto in audit.motorcycles:
-            rbox = _norm_1000_to_pixel_bbox(moto.rider_box_2d, img_w, img_h)
-            if rbox is not None:
-                grounded_rider_boxes.append(rbox)
-                if not any(_box_iou(rbox, kr.bbox) >= 0.25 or _center_inside(rbox, kr.bbox, 0.15) for kr in kept_riders):
-                    kept_riders.append(
-                        DetectionItem(
-                            label="rider",
-                            confidence=0.92,
-                            bbox=rbox,
-                            plate_text=None,
-                        )
+            # Pastikan kotak kepala tetap ketat di zona kepala (tidak memanjang ke badan)
+            if chosen_rbox is not None:
+                r_h = max(1.0, chosen_rbox.y2 - chosen_rbox.y1)
+                h_h = max(1.0, hbox.y2 - hbox.y1)
+                if h_h > 0.50 * r_h:
+                    hbox = BoundingBox(
+                        x1=hbox.x1,
+                        y1=hbox.y1,
+                        x2=hbox.x2,
+                        y2=round(hbox.y1 + 0.36 * h_h, 2),
                     )
+            final_heads.append(
+                DetectionItem(
+                    label=target_lbl,
+                    confidence=0.94,
+                    bbox=hbox,
+                    plate_text=None,
+                )
+            )
 
-            for occ in moto.occupants:
-                target_lbl = "with_helmet" if occ.wearing_helmet else "without_helmet"
-                hbox = _norm_1000_to_pixel_bbox(occ.head_box_2d, img_w, img_h)
-                if hbox is None:
+        # 3. Kotak Spion Stang Asli (`spion`) — HANYA dari koordinat grounded Gemini (bukan OpenCV blob!)
+        for mb in moto.mirror_boxes_2d:
+            mbox = _norm_1000_to_pixel_bbox(mb, img_w, img_h, min_px=6.0)
+            if mbox is None:
+                continue
+            # Filter keamanan geometri: spion harus berukuran ringkas (<= 14% lebar/tinggi gambar)
+            if (mbox.x2 - mbox.x1) > 0.14 * img_w or (mbox.y2 - mbox.y1) > 0.14 * img_h:
+                continue
+            final_mirrors.append(
+                DetectionItem(
+                    label="spion",
+                    confidence=0.90,
+                    bbox=mbox,
+                    plate_text=None,
+                )
+            )
+
+        # 4. Kotak Plat Nomor + Teks TNKB Tervalidasi (`number_plate`)
+        pbox = _norm_1000_to_pixel_bbox(moto.plate_box_2d, img_w, img_h, min_px=8.0)
+        matched_yp_idx: Optional[int] = None
+        if chosen_rbox is not None or pbox is not None:
+            best_score = 0.0
+            for yp_i, yp in enumerate(yolo_plates):
+                if yp_i in used_yolo_plate_idx:
                     continue
+                score = 0.0
+                if pbox is not None:
+                    score = _box_iou(pbox, yp.bbox) + (0.35 if _center_inside(yp.bbox, pbox, 0.35) else 0.0)
+                elif chosen_rbox is not None and _center_inside(yp.bbox, chosen_rbox, 0.05):
+                    score = 0.50
+                if score > best_score and score >= 0.20:
+                    best_score = score
+                    matched_yp_idx = yp_i
 
-                # Jika Gemini mengembalikan kotak kepala terlalu memanjang ke badan, rapikan ke zona kepala atas
-                if rbox is not None:
-                    r_h = max(1.0, rbox.y2 - rbox.y1)
-                    h_h = max(1.0, hbox.y2 - hbox.y1)
-                    if h_h > 0.55 * r_h:
-                        hbox = BoundingBox(
-                            x1=hbox.x1,
-                            y1=hbox.y1,
-                            x2=hbox.x2,
-                            y2=round(hbox.y1 + 0.36 * h_h, 2),
-                        )
+        chosen_pbox: Optional[BoundingBox] = None
+        ocr_plate_clean = ""
+        if matched_yp_idx is not None:
+            used_yolo_plate_idx.add(matched_yp_idx)
+            chosen_pbox = yolo_plates[matched_yp_idx].bbox
+            ocr_plate_clean = clean_tnkb_text(yolo_plates[matched_yp_idx].plate_text or "")
+        elif pbox is not None:
+            chosen_pbox = pbox
 
-                matched_idx: Optional[int] = None
-                best_score = 0.0
-                for h_i, kh in enumerate(kept_heads):
-                    iou = _box_iou(hbox, kh.bbox)
-                    inside = _center_inside(hbox, kh.bbox, 0.25) or _center_inside(kh.bbox, hbox, 0.25)
-                    score = iou + (0.35 if inside else 0.0)
-                    if score > best_score and (iou >= 0.15 or inside):
-                        best_score = score
-                        matched_idx = h_i
+        # Prioritaskan teks TNKB bersih dari Gemini; jika kosong pakai OCR valid (bukan sampah seperti 'II 5')
+        best_plate_text = moto.plate_text or ocr_plate_clean
+        if chosen_pbox is not None:
+            final_plates.append(
+                DetectionItem(
+                    label="number_plate",
+                    confidence=0.91,
+                    bbox=chosen_pbox,
+                    plate_text=best_plate_text or None,
+                )
+            )
 
-                if matched_idx is not None:
-                    # Selaraskan label kotak kepala YOLO yang cocok agar visual 100% cocok dengan kartu hasil
-                    if kept_heads[matched_idx].label != target_lbl:
-                        kept_heads[matched_idx] = kept_heads[matched_idx].model_copy(
-                            update={"label": target_lbl}
-                        )
-                else:
-                    kept_heads.append(
-                        DetectionItem(
-                            label=target_lbl,
-                            confidence=0.92,
-                            bbox=hbox,
-                            plate_text=None,
-                        )
-                    )
+    final_riders = _dedup_boxes(final_riders, 0.65)
+    final_heads = _dedup_boxes(final_heads, 0.55)
+    final_mirrors = _dedup_boxes(final_mirrors, 0.45)
+    final_plates = _dedup_boxes(final_plates, 0.50)
 
-        # Jika Gemini menyatakan 0 pelanggaran (without_helmet == 0), pastikan tidak ada kotak merah yatim tersisa
-        total_without_gemini = sum(
-            1 for m in audit.motorcycles for o in m.occupants if not o.wearing_helmet
-        )
-        if total_without_gemini == 0:
-            kept_heads = [h for h in kept_heads if h.label != "without_helmet"]
+    cleaned = final_riders + final_heads + final_plates + final_mirrors
 
-        cleaned = kept_riders + kept_heads + kept_others
-
-    # 4. Hitung seluruh 6 metrik secara deterministik dari `audit.motorcycles`
+    # 5. Hitung seluruh 6 metrik secara deterministik dari `audit.motorcycles`
     vehicle_count = len(audit.motorcycles)
     rider_count = sum(len(m.occupants) for m in audit.motorcycles)
     with_helmet_count = sum(
@@ -465,9 +440,7 @@ def reconcile_detections_with_audit(
     pillion_count = sum(max(0, len(m.occupants) - 1) for m in audit.motorcycles)
     is_pillion = pillion_count > 0
 
-    gemini_mirrors = sum(m.visible_mirrors for m in audit.motorcycles)
-    yolo_mirrors = sum(1 for d in cleaned if d.label == "spion")
-    mirror_count = gemini_mirrors if gemini_mirrors > 0 else yolo_mirrors
+    mirror_count = len(final_mirrors) if final_mirrors else sum(m.visible_mirrors for m in audit.motorcycles)
     violations_count = without_helmet_count
 
     if without_helmet_count > 0:
@@ -477,13 +450,19 @@ def reconcile_detections_with_audit(
     else:
         helmet_status = "unknown"
 
-    # Kumpulkan plat nomor terverifikasi (gabungkan OCR + Gemini tanpa duplikasi)
-    merged_plates: List[str] = list(plate_numbers)
-    seen_norm = {p.replace(" ", "").upper() for p in merged_plates if p.strip()}
-    for cand_plate in [m.plate_text for m in audit.motorcycles] + [audit.plate_text]:
-        clean_p = cand_plate.strip().upper()
+    # Kumpulkan daftar plat nomor bersih terverifikasi
+    merged_plates: List[str] = []
+    seen_norm = set()
+    candidates = (
+        [p.plate_text for p in final_plates if p.plate_text]
+        + [m.plate_text for m in audit.motorcycles if m.plate_text]
+        + ([audit.plate_text] if audit.plate_text else [])
+        + [clean_tnkb_text(p) for p in plate_numbers]
+    )
+    for cand in candidates:
+        clean_p = clean_tnkb_text(cand)
         norm_p = clean_p.replace(" ", "")
-        if len(norm_p) >= 4 and norm_p not in seen_norm:
+        if clean_p and norm_p not in seen_norm:
             seen_norm.add(norm_p)
             merged_plates.append(clean_p)
 

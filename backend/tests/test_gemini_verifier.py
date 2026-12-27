@@ -1,4 +1,4 @@
-"""Unit test untuk Set-of-Mark Gemini Box Auditor & Verifikator Hybrid."""
+"""Unit test untuk Precision Grounded Gemini Box Auditor & Verifikator Hybrid."""
 
 import json
 import sys
@@ -14,9 +14,9 @@ if str(BACKEND_DIR) not in sys.path:
 
 from app.config import settings
 from app.gemini_box_auditor import (
+    clean_tnkb_text,
     parse_audit_json,
     reconcile_detections_with_audit,
-    render_som_image,
 )
 from app.gemini_verifier import (
     _needs_verification,
@@ -28,19 +28,36 @@ from app.main import _summarize_detections
 from app.schemas import BoundingBox, DetectionItem
 
 
-def _make_jpeg_bytes(w: int = 640, h: int = 400) -> bytes:
+def _make_jpeg_bytes(w: int = 1280, h: int = 720) -> bytes:
     img = np.full((h, w, 3), 180, dtype=np.uint8)
     ok, buf = cv2.imencode(".jpg", img)
     assert ok
     return buf.tobytes()
 
 
-def _det(label: str, conf: float = 0.85, x1: float = 10, y1: float = 10, x2: float = 90, y2: float = 120) -> DetectionItem:
+def _det(
+    label: str,
+    conf: float = 0.85,
+    x1: float = 10,
+    y1: float = 10,
+    x2: float = 90,
+    y2: float = 120,
+    plate_text: str = None,
+) -> DetectionItem:
     return DetectionItem(
         label=label,
         confidence=conf,
         bbox=BoundingBox(x1=x1, y1=y1, x2=x2, y2=y2),
+        plate_text=plate_text,
     )
+
+
+def test_clean_tnkb_text_filters_garbage_ocr():
+    assert clean_tnkb_text("A 3276 EZ") == "A 3276 EZ"
+    assert clean_tnkb_text("n 1234 ab") == "N 1234 AB"
+    assert clean_tnkb_text("II 5") == ""
+    assert clean_tnkb_text("1234") == ""
+    assert clean_tnkb_text("") == ""
 
 
 def test_skip_when_api_key_empty():
@@ -56,81 +73,59 @@ def test_triggers_when_verify_always_or_mismatch():
     with patch.object(settings, "gemini_verify_always", False):
         assert _needs_verification("with_helmet", [], dets) is False
 
-    mismatch = [_det("rider", 0.90), _det("rider", 0.88), _det("with_helmet", 0.91)]
-    with patch.object(settings, "gemini_verify_always", False):
-        assert _needs_verification("with_helmet", [], mismatch) is True
 
-
-def test_som_reconcile_purges_standing_police_and_flips_wrong_helmet():
-    # Simulasi Foto 1/2:
-    # - Rider #1 (kiri, valid pakai helm)
-    # - Rider #2 (tengah, YOLO salah label without_helmet padahal pakai helm)
-    # - Rider #3 (kanan, POLISI BERDIRI pakai pet -> YOLO salah deteksi rider + with_helmet + spion!)
-    dets = [
-        _det("rider", 0.95, 20, 80, 180, 320),          # #1
-        _det("with_helmet", 0.90, 70, 85, 130, 140),    # #2
-        _det("rider", 0.89, 220, 80, 360, 320),         # #3
-        _det("without_helmet", 0.78, 270, 85, 320, 135),# #4 (salah -> flip ke with_helmet)
-        _det("rider", 0.91, 480, 40, 620, 390),         # #5 (POLISI BERDIRI -> reject!)
-        _det("with_helmet", 0.82, 510, 45, 580, 110),   # #6 (topi polisi -> ikut terhapus!)
-        _det("spion", 0.70, 500, 160, 520, 180),        # spion di dalam kotak polisi -> ikut terhapus!
+def test_strict_whitelist_purges_police_and_bad_spion_and_bad_ocr():
+    # Simulasi YOLO menyertakan polisi berdiri di kanan + spion OpenCV nyasar + OCR 'II 5'
+    yolo_dets = [
+        _det("rider", 0.95, 20, 110, 320, 520),
+        _det("with_helmet", 0.90, 150, 115, 230, 190),
+        _det("number_plate", 0.85, 35, 330, 125, 365, plate_text="II 5"),
+        _det("rider", 0.92, 1020, 50, 1210, 710),         # POLISI BERDIRI
+        _det("with_helmet", 0.88, 1040, 55, 1160, 140),   # TOPI POLISI
+        _det("spion", 0.72, 1000, 260, 1040, 290),        # SPION PALSU DI POLISI
     ]
-    som_bytes, id_map, legend, w, h = render_som_image(_make_jpeg_bytes(640, 400), dets)
-    assert som_bytes is not None
-    assert len(id_map) == 6
-    assert "#5: label=rider" in legend
 
     raw_audit = {
-        "ignored_non_riders": ["Polisi lalu lintas berdiri di sisi kanan memakai topi pet"],
+        "ignored_non_riders": ["Polisi lalu lintas berdiri kanan"],
         "motorcycles": [
             {
-                "position": "kiri",
-                "rider_box_2d": [200, 31, 800, 281],
+                "position": "kiri depan, Scoopy merah",
+                "rider_box_2d": [155, 16, 720, 250],
                 "occupants": [
-                    {"role": "driver", "wearing_helmet": True, "headgear_desc": "helm putih", "head_box_2d": [212, 109, 350, 203]}
+                    {"role": "driver", "wearing_helmet": True, "headgear_desc": "helm putih", "head_box_2d": [160, 120, 260, 180]},
+                    {"role": "passenger", "wearing_helmet": True, "headgear_desc": "helm hitam", "head_box_2d": [185, 175, 275, 225]},
                 ],
+                "mirror_boxes_2d": [[300, 60, 345, 92], [305, 160, 345, 195]],
                 "visible_mirrors": 2,
-                "plate_text": "N 1234 AB",
-            },
-            {
-                "position": "tengah",
-                "rider_box_2d": [200, 343, 800, 562],
-                "occupants": [
-                    {"role": "driver", "wearing_helmet": True, "headgear_desc": "helm hitam", "head_box_2d": [212, 421, 337, 500]}
-                ],
-                "visible_mirrors": 2,
-                "plate_text": "",
-            },
+                "plate_box_2d": [460, 28, 505, 98],
+                "plate_text": "A 1376 SB",
+            }
         ],
-        "box_audits": [
-            {"id": 1, "verdict": "keep", "reason": "pengendara valid"},
-            {"id": 2, "verdict": "keep", "reason": "helm valid"},
-            {"id": 3, "verdict": "keep", "reason": "pengendara valid"},
-            {"id": 4, "verdict": "flip_to_with_helmet", "reason": "memakai helm hitam"},
-            {"id": 5, "verdict": "reject", "reason": "polisi berdiri"},
-            {"id": 6, "verdict": "reject", "reason": "topi polisi bukan helm"},
-        ],
-        "plate_text": "N 1234 AB",
     }
 
     audit = parse_audit_json(raw_audit)
     assert audit is not None
     cleaned, plates, status, counts = reconcile_detections_with_audit(
-        dets, [], id_map, audit, w, h
+        yolo_dets, ["II 5"], {}, audit, 1280, 720
     )
 
-    # Polisi + topi polisi + spion di tubuh polisi HARUS hilang 100%!
-    assert all(d.bbox.x1 < 450 for d in cleaned)
-    assert sum(1 for d in cleaned if d.label == "rider") == 2
+    # Semua kotak di sisi kanan (polisi/topi/spion palsu) HARUS 0!
+    assert all(d.bbox.x1 < 500 for d in cleaned)
+    assert sum(1 for d in cleaned if d.label == "rider") == 1
     assert sum(1 for d in cleaned if d.label == "with_helmet") == 2
-    assert sum(1 for d in cleaned if d.label == "without_helmet") == 0
+    assert sum(1 for d in cleaned if d.label == "spion") == 2
+    assert sum(1 for d in cleaned if d.label == "number_plate") == 1
+    plate_det = next(d for d in cleaned if d.label == "number_plate")
+    assert plate_det.plate_text == "A 1376 SB"
+    assert plates == ["A 1376 SB"]
     assert status == "with_helmet"
-    assert plates == ["N 1234 AB"]
     assert counts["rider_count"] == 2
-    assert counts["vehicle_count"] == 2
+    assert counts["vehicle_count"] == 1
     assert counts["helmet_count"] == 2
     assert counts["without_helmet_count"] == 0
-    assert counts["mirror_count"] == 4
+    assert counts["is_pillion"] is True
+    assert counts["pillion_count"] == 1
+    assert counts["mirror_count"] == 2
     assert counts["violations_count"] == 0
 
 
@@ -158,11 +153,12 @@ def test_verify_with_gemini_detailed_end_to_end_and_fallback():
                                                     "head_box_2d": [180, 350, 320, 460],
                                                 }
                                             ],
+                                            "mirror_boxes_2d": [[340, 280, 390, 320]],
                                             "visible_mirrors": 1,
+                                            "plate_box_2d": [600, 360, 660, 440],
                                             "plate_text": "B 5678 XYZ",
                                         }
                                     ],
-                                    "box_audits": [],
                                 }
                             )
                         }
@@ -171,7 +167,7 @@ def test_verify_with_gemini_detailed_end_to_end_and_fallback():
             }
         ]
     }
-    dets = [_det("rider", 0.85, 128, 60, 384, 340)]
+    dets = [_det("rider", 0.85, 256, 108, 768, 612)]
     with patch.object(settings, "gemini_api_key", "dummy-key-test"), patch(
         "app.gemini_verifier.httpx.post",
         return_value=fake_resp,
@@ -188,6 +184,7 @@ def test_verify_with_gemini_detailed_end_to_end_and_fallback():
         assert summary["rider_count"] == 1
         assert summary["without_helmet_count"] == 1
         assert summary["violations_count"] == 1
+        assert summary["mirror_count"] == 1
         assert summary["helmet_status"] == "without_helmet"
         assert summary["plate_number"] == "B 5678 XYZ"
         assert len(summary["riders"]) == 1

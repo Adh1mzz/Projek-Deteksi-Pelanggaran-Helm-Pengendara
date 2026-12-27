@@ -1,9 +1,12 @@
-"""Verifikator hybrid berbasis Gemini Vision + Set-of-Mark Visual Auditing.
+"""Verifikator hybrid presisi tinggi berbasis Gemini Vision (Single-Pass Grounded Audit).
 
-Memverifikasi setiap kotak kandidat YOLOv11 (menghapus false positive seperti polisi berdiri,
-petugas lalu lintas, dan pejalan kaki), memperbaiki label helm/tanpa-helm yang tertukar,
-menangkap pembonceng/anak kecil tanpa helm yang terlewat, serta menyelaraskan kotak visual,
-ringkasan per pengendara, dan ke-6 angka statistik secara 100% konsisten.
+Mengirim foto asli bersih beresolusi optimal ke `gemini-3-flash-preview` (dengan
+`thinkingBudget` terukur + fallback otomatis `gemini-3.5-flash-lite`) untuk:
+- Mengabaikan total polisi lalu lintas, petugas Dishub/Satpol PP, dan pejalan kaki berdiri.
+- Mendata setiap sepeda motor aktif dari baris depan hingga baris belakang beserta seluruh
+  pengemudi, pembonceng belakang, dan anak kecil di depan.
+- Menentukan koordinat ketat kepala/helm, kaca spion stang asli, dan plat TNKB valid.
+- Merekonsiliasi kotak visual, daftar Ringkasan Per Pengendara, dan 6 metrik secara 100% sinkron.
 """
 
 import base64
@@ -16,69 +19,56 @@ import httpx
 
 from app.config import settings
 from app.gemini_box_auditor import (
+    build_yolo_hint_legend,
     parse_audit_json,
     prepare_clean_jpeg,
     reconcile_detections_with_audit,
-    render_som_image,
 )
 from app.schemas import DetectionItem
 
 logger = logging.getLogger(__name__)
 
-_AUDIT_PROMPT_TEMPLATE = """Anda adalah AUDITOR KESELAMATAN LALU LINTAS INDONESIA yang sangat teliti dan kritis.
-Anda diberi {image_desc}.
+_GROUNDED_PROMPT = """Analisis foto lalu lintas Indonesia ini dengan SANGAT TELITI untuk deteksi pelanggaran pengendara sepeda motor.
 
-TUGAS UTAMA — ANALISIS MENDALAM PER SEPEDA MOTOR:
-1. IDENTIFIKASI & ABAIKAN BUKAN PENGENDARA (`ignored_non_riders`):
-   - Polisi lalu lintas, petugas Dishub/Satpol PP, juru parkir, pejalan kaki yang BERDIRI di jalan/trotoar, penumpang mobil, atau pesepeda BUKAN pengendara sepeda motor!
-   - Topi polisi / pet dinas / topi baseball / peci / kupluk / jilbab / kerudung / rambut BUKAN helm motor!
-   - Orang yang berdiri memakai topi polisi atau seragam dinas WAJIB masuk `ignored_non_riders` dan setiap kotak YOLO yang mengenai mereka WAJIB diberi verdict `"reject"`.
+ATURAN KETAT:
+1. HANYA hitung orang yang benar-benar sedang DUDUK / NAIK di atas SEPEDA MOTOR aktif.
+   ABAIKAN TOTAL (masukkan ke `ignored_non_riders` dan JANGAN masukkan ke `motorcycles`):
+   - Polisi lalu lintas, petugas Dishub/Satpol PP, juru parkir, pejalan kaki yang BERDIRI di jalan/trotoar/dekat mobil.
+   - Penumpang mobil, pesepeda, atau orang sangat jauh/buram yang tidak terlihat jelas motornya.
+   - Topi pet polisi, topi baseball, peci, kupluk, hoodie, atau jilbab BUKAN helm motor!
+2. Periksa foto sistematis dari KIRI ke KANAN, BARISAN DEPAN hingga BARISAN BELAKANG (jangan lewatkan motor baris kedua!).
+3. Untuk SETIAP sepeda motor aktif, daftarkan:
+   - `position`: lokasi singkat (mis. "kiri depan, Scoopy merah").
+   - `rider_box_2d`: kotak ketat `[ymin, xmin, ymax, xmax]` (skala integer 0..1000) melingkupi motor + seluruh pengendaranya.
+   - `occupants`: SEMUA orang di atas motor tersebut — pengemudi (`driver`), pembonceng belakang (`passenger`), MAUPUN anak kecil yang duduk/berdiri di depan (`passenger`)!
+     * Untuk tiap orang: `role`, `wearing_helmet` (`true` jika memakai helm motor termasuk helm anak; `false` jika kepala telanjang/rambut/topi/peci/jilbab), `headgear_desc`, dan `head_box_2d` `[ymin, xmin, ymax, xmax]` HANYA pas di bagian kepala/helmnya (bukan seluruh badan!).
+   - `mirror_boxes_2d`: list kotak ketat `[ymin, xmin, ymax, xmax]` HANYA untuk setiap kaca spion stang motor tersebut yang benar-benar terlihat jelas (maksimal 2 kotak per motor: kiri & kanan stang — JANGAN menandai bahu/lengan/latar belakang!).
+   - `visible_mirrors`: jumlah spion terlihat (0, 1, atau 2).
+   - `plate_box_2d`: kotak ketat `[ymin, xmin, ymax, xmax]` tepat di plat nomor depan/belakang motor tersebut jika terlihat (atau `null`).
+   - `plate_text`: teks plat nomor Indonesia jika terbaca jelas (format mis. `"A 3276 EZ"` atau `"N 1234 AB"`), kosongkan `""` jika buram/tidak terbaca.
 
-2. DAFTARKAN SETIAP SEPEDA MOTOR AKTIF (`motorcycles`):
-   - Periksa foto secara menyeluruh dari KIRI ke KANAN, dari BARISAN DEPAN hingga BARISAN BELAKANG (JANGAN hanya terpaku pada kotak YOLO karena YOLO sering melewatkan motor baris kedua dan pembonceng!).
-   - Hanya masukkan sepeda motor yang sedang dinaiki orang (pengemudi duduk di jok motor).
-   - Untuk SETIAP sepeda motor, hitung SEMUA orang di atas motor tersebut (`occupants`) — jangan sampai ada yang terlewat:
-     * `driver` (pengemudi)
-     * `passenger` (pembonceng di belakang MAUPUN anak kecil yang duduk/berdiri di depan jok!)
-   - Periksa kepala tiap orang dengan sangat jeli:
-     * `wearing_helmet: true` HANYA jika jelas memakai helm motor (full-face / half-face / open-face).
-     * `wearing_helmet: false` jika kepala telanjang, rambut terlihat, anak kecil tanpa helm, hanya memakai topi/peci/jilbab/hoodie.
-   - Berikan koordinat `rider_box_2d` (kotak badan + motor) dan `head_box_2d` (kotak kepala tiap orang) dalam format `[ymin, xmin, ymax, xmax]` skala integer `0` sampai `1000`.
-   - Hitung `visible_mirrors` (`0`, `1`, atau `2`) kaca spion yang benar-benar terlihat pada motor tersebut.
-   - Baca `plate_text` jika plat nomor motor terbaca jelas (mis. `"N 1234 AB"`), kosongkan `""` jika buram/tidak terbaca.
-
-3. AUDIT SETIAP KOTAK KANDIDAT YOLO (`box_audits`):
-{yolo_legend}
-   - Untuk setiap `#ID` kotak di atas, tentukan `verdict`:
-     * `"reject"` → jika kotak mengenai polisi/petugas berdiri, pejalan kaki, mobil, objek latar belakang, atau duplikat parah.
-     * `"flip_to_with_helmet"` → jika kotak berlabel `without_helmet` padahal orang di atas motor itu JELAS memakai helm motor.
-     * `"flip_to_without_helmet"` → jika kotak berlabel `with_helmet` padahal orang di atas motor itu TIDAK memakai helm (hanya topi/jilbab/rambut/anak kecil tanpa helm).
-     * `"keep"` → jika kotak benar dan labelnya tepat.
-
-BALAS HANYA JSON VALID TANPA MARKDOWN dengan skema persis berikut:
-{{
-  "ignored_non_riders": ["deskripsi singkat orang berdiri/polisi/pejalan kaki yang diabaikan"],
+Balas HANYA JSON valid tanpa markdown dengan skema persis berikut:
+{
+  "ignored_non_riders": ["deskripsi orang berdiri/polisi/pejalan kaki yang diabaikan"],
   "motorcycles": [
-    {{
-      "position": "kiri depan, motor merah",
-      "rider_box_2d": [150, 50, 720, 260],
+    {
+      "position": "kiri depan, Scoopy merah",
+      "rider_box_2d": [160, 10, 720, 250],
       "occupants": [
-        {{
+        {
           "role": "driver",
           "wearing_helmet": true,
           "headgear_desc": "helm putih",
-          "head_box_2d": [160, 110, 240, 180]
-        }}
+          "head_box_2d": [165, 110, 260, 180]
+        }
       ],
-      "visible_mirrors": 2,
-      "plate_text": ""
-    }}
-  ],
-  "box_audits": [
-    {{"id": 1, "verdict": "keep", "reason": "pengendara motor valid"}}
-  ],
-  "plate_text": ""
-}}"""
+      "mirror_boxes_2d": [[310, 60, 355, 95]],
+      "visible_mirrors": 1,
+      "plate_box_2d": [465, 25, 510, 95],
+      "plate_text": "A 1376 SB"
+    }
+  ]
+}"""
 
 
 @dataclass
@@ -134,18 +124,24 @@ def _call_gemini_endpoint(
     api_key: str,
     model_name: str,
     parts: List[Dict[str, Any]],
-    timeout_sec: float = 18.0,
+    *,
+    thinking_budget: Optional[int] = None,
+    timeout_sec: float = 22.0,
 ) -> Dict[str, Any]:
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/models/"
         f"{model_name}:generateContent?key={api_key}"
     )
+    gen_cfg: Dict[str, Any] = {
+        "responseMimeType": "application/json",
+        "temperature": 0.0,
+    }
+    if thinking_budget is not None and "lite" not in model_name.lower():
+        gen_cfg["thinkingConfig"] = {"thinkingBudget": int(thinking_budget)}
+
     payload: Dict[str, Any] = {
         "contents": [{"parts": parts}],
-        "generationConfig": {
-            "responseMimeType": "application/json",
-            "temperature": 0.1,
-        },
+        "generationConfig": gen_cfg,
     }
     resp = httpx.post(url, json=payload, timeout=timeout_sec)
     resp.raise_for_status()
@@ -167,7 +163,7 @@ def _parse_legacy_counts_payload(
     fallback_status: str,
     plate_numbers: List[str],
 ) -> GeminiVerificationResult:
-    """Fallback parser bila respons tidak memakai skema per-motor (untuk kompatibilitas)."""
+    """Fallback parser bila respons tidak memakai skema per-motor."""
     new_plates = list(plate_numbers)
     plate_text = str(parsed.get("plate_text", "")).strip().upper()
     if plate_text and not new_plates:
@@ -236,36 +232,16 @@ def verify_with_gemini_detailed(
     plate_numbers: List[str],
     detections: List[DetectionItem],
 ) -> Optional[GeminiVerificationResult]:
-    """Audit kotak YOLO + hitung per-motor + status helm + plat nomor via Gemini Vision."""
+    """Analisis mendalam foto bersih via Gemini Vision + rekonsiliasi ketat kotak & 6 metrik."""
     api_key = settings.gemini_api_key.strip()
     if not api_key or not _needs_verification(helmet_status, plate_numbers, detections):
         return None
 
-    clean_jpeg, orig_w, orig_h = prepare_clean_jpeg(image_bytes)
-    som_jpeg, id_to_det_idx, legend_text, som_w, som_h = render_som_image(
-        image_bytes,
-        detections,
-    )
-    img_w = orig_w or som_w
-    img_h = orig_h or som_h
-
-    if som_jpeg is not None and legend_text:
-        image_desc = (
-            "2 gambar: (1) FOTO ASLI BERSIH untuk melihat detail kepala/helm/motor, dan "
-            "(2) FOTO KANDIDAT YOLO bernomor (#1, #2, ...) untuk diaudit kotaknya"
-        )
-        yolo_section = f"Daftar kotak kandidat YOLO pada gambar ke-2:\n{legend_text}"
-    else:
-        image_desc = "1 FOTO ASLI lalu lintas (belum ada kotak kandidat YOLO)"
-        yolo_section = "(Tidak ada kotak kandidat YOLO — kembalikan `box_audits`: [])"
-
-    prompt = _AUDIT_PROMPT_TEMPLATE.format(
-        image_desc=image_desc,
-        yolo_legend=yolo_section,
-    )
+    clean_jpeg, img_w, img_h = prepare_clean_jpeg(image_bytes)
+    id_to_det_idx, _ = build_yolo_hint_legend(detections, img_w, img_h)
 
     parts: List[Dict[str, Any]] = [
-        {"text": prompt},
+        {"text": _GROUNDED_PROMPT},
         {
             "inline_data": {
                 "mime_type": "image/jpeg",
@@ -273,23 +249,16 @@ def verify_with_gemini_detailed(
             }
         },
     ]
-    if som_jpeg is not None:
-        parts.append(
-            {
-                "inline_data": {
-                    "mime_type": "image/jpeg",
-                    "data": base64.b64encode(som_jpeg).decode("ascii"),
-                }
-            }
-        )
 
     candidate_models = [settings.gemini_model.strip()]
-    fb_model = getattr(settings, "gemini_fallback_model", "gemini-3.1-flash-lite").strip()
+    fb_model = getattr(settings, "gemini_fallback_model", "gemini-3.5-flash-lite").strip()
     if fb_model and fb_model not in candidate_models:
         candidate_models.append(fb_model)
 
+    thinking_budget = getattr(settings, "gemini_thinking_budget", 512)
     parsed: Optional[Dict[str, Any]] = None
     used_model = ""
+
     for idx, model_name in enumerate(candidate_models):
         if not model_name:
             continue
@@ -298,7 +267,8 @@ def verify_with_gemini_detailed(
                 api_key=api_key,
                 model_name=model_name,
                 parts=parts,
-                timeout_sec=14.0 if idx == 0 else 10.0,
+                thinking_budget=thinking_budget if idx == 0 else None,
+                timeout_sec=22.0 if idx == 0 else 12.0,
             )
             used_model = model_name
             break
