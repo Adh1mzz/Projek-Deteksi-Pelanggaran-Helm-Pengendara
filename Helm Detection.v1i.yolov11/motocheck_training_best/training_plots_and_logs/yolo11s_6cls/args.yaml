@@ -1,6 +1,6 @@
 task: detect
 mode: train
-model: yolo11n.pt
+model: yolo11s.pt
 data: /content/Projek-Deteksi-Pelanggaran-Helm-Pengendara/dataset/data_colab.yaml
 epochs: 100
 time: null

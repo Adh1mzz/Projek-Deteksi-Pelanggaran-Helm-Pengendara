@@ -5,7 +5,7 @@ Dengan arsitektur **Single Backend, Multi Client**.
 
 ## Komponen
 
-1. **Backend FastAPI**: menjalankan model deteksi objek **YOLOv11s** (`Helm Detection.v1i.yolov11/motocheck_training_best/training_plots_and_logs/yolo11s_6cls/weights/best.pt`), asosiasi pengendara, helm, dan plat nomor, OCR TNKB berbasis EasyOCR, pemetaan wilayah plat, autentikasi (Email/Password, Google OAuth 2.0, Apple Sign-In), rotasi refresh token, rate limit, dan riwayat SQLite.
+1. **Backend FastAPI**: menjalankan model deteksi objek **YOLOv11s** (`Helm_Detection.v1i.yolov11/motocheck_training_best/training_plots_and_logs/yolo11s_6cls/weights/best.pt`), asosiasi pengendara, helm, dan plat nomor, OCR TNKB berbasis EasyOCR, pemetaan wilayah plat, autentikasi (Email/Password, Google OAuth 2.0, Apple Sign-In), rotasi refresh token, rate limit, dan riwayat SQLite.
 2. **Aplikasi Mobile Flutter (`flutter_app/`, khusus Android & iOS)**: antarmuka portrait untuk penggunaan lapangan dengan 4 tab (Beranda, Deteksi, Riwayat, Profil), kartu plat TNKB, ringkasan multi-pengendara, koreksi plat manual, ekspor CSV, dan Mode Terang/Gelap.
    - Unduh rilis APK resmi: [GitHub Release](https://github.com/Adh1mzz/Projek-Deteksi-Pelanggaran-Helm-Pengendara/releases)
 3. **Bot Telegram (`telegram_bot/`)**: menerima foto dari chat Telegram, memanggil endpoint `POST /detect` pada backend yang sama, membalas ringkasan dan gambar beranotasi, serta mendukung penautan akun via OTP (`/hubungkan`).
