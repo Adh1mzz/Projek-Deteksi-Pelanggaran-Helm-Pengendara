@@ -80,11 +80,14 @@ app.include_router(history_router.router)
 app.include_router(telegram_router.router)
 
 
-def _run_detection_bounded(raw_bytes: bytes) -> Tuple[List[DetectionItem], List[str], str, Dict[int, Dict[str, object]]]:
+def _run_detection_bounded(
+    raw_bytes: bytes,
+) -> Tuple[List[DetectionItem], List[str], str, Dict[int, Dict[str, object]], Optional[Any]]:
     with _inference_semaphore:
         detections, plate_numbers, helmet_status = detector_service.detect(raw_bytes)
         ocr_meta = dict(getattr(detector_service, "last_ocr_meta", {}) or {})
-        return detections, plate_numbers, helmet_status, ocr_meta
+        gemini_result = getattr(detector_service, "last_gemini_result", None)
+        return detections, plate_numbers, helmet_status, ocr_meta, gemini_result
 
 
 def _summarize_detections(
@@ -92,6 +95,7 @@ def _summarize_detections(
     plate_numbers: List[str],
     helmet_status: str,
     ocr_meta: Optional[Dict[int, Dict[str, object]]] = None,
+    gemini_result: Optional[Any] = None,
 ) -> Dict[str, Any]:
     riders, assoc_status, assoc_plate, assoc_region, assoc_violations = associate_riders(
         detections,
@@ -100,6 +104,13 @@ def _summarize_detections(
 
     counts = compute_detailed_counts(detections, riders)
     rider_count = counts["rider_count"]
+    vehicle_count = counts["vehicle_count"]
+    is_pillion = counts["is_pillion"]
+    pillion_count = counts["pillion_count"]
+    mirror_count = counts["mirror_count"]
+    mirror_status = counts["mirror_status"]
+    violations_count = assoc_violations
+
     helmet_boxes = [d for d in detections if d.label == "with_helmet"]
     no_helmet_boxes = [d for d in detections if d.label == "without_helmet"]
     plate_boxes = [d for d in detections if d.label == "number_plate"]
@@ -108,6 +119,21 @@ def _summarize_detections(
     without_helmet_count = counts["without_helmet_count"]
 
     effective_status = assoc_status if riders else helmet_status
+
+    # Terapkan verifikasi hybrid Gemini (khusus foto) bila tersedia
+    gemini_counts = getattr(gemini_result, "counts", None) if gemini_result is not None else None
+    if isinstance(gemini_counts, dict):
+        rider_count = gemini_counts.get("rider_count", rider_count)
+        vehicle_count = gemini_counts.get("vehicle_count", vehicle_count)
+        helmet_count = gemini_counts.get("helmet_count", helmet_count)
+        without_helmet_count = gemini_counts.get("without_helmet_count", without_helmet_count)
+        is_pillion = gemini_counts.get("is_pillion", is_pillion)
+        pillion_count = gemini_counts.get("pillion_count", pillion_count)
+        mirror_count = gemini_counts.get("mirror_count", mirror_count)
+        mirror_status = gemini_counts.get("mirror_status", mirror_status)
+        violations_count = gemini_counts.get("violations_count", violations_count)
+        effective_status = getattr(gemini_result, "helmet_status", effective_status) or effective_status
+
     helmet_detected = effective_status == "with_helmet"
     helmet_conf_candidates = [d.confidence for d in (helmet_boxes + no_helmet_boxes)]
     helmet_confidence = round(max(helmet_conf_candidates), 4) if helmet_conf_candidates else 0.0
@@ -121,15 +147,15 @@ def _summarize_detections(
         "riders": riders,
         "helmet_status": effective_status,
         "rider_count": rider_count,
-        "vehicle_count": counts["vehicle_count"],
-        "is_pillion": counts["is_pillion"],
-        "pillion_count": counts["pillion_count"],
+        "vehicle_count": vehicle_count,
+        "is_pillion": is_pillion,
+        "pillion_count": pillion_count,
         "helmet_count": helmet_count,
         "without_helmet_count": without_helmet_count,
         "plate_count": counts["plate_count"],
-        "mirror_count": counts["mirror_count"],
-        "mirror_status": counts["mirror_status"],
-        "violations_count": assoc_violations,
+        "mirror_count": mirror_count,
+        "mirror_status": mirror_status,
+        "violations_count": violations_count,
         "helmet_detected": helmet_detected,
         "helmet_confidence": helmet_confidence,
         "plate_confidence": plate_confidence,
@@ -159,7 +185,7 @@ async def _execute_detection_pipeline(
     raw_bytes, width, height = await validate_and_read_image(file)
 
     try:
-        detections, plate_numbers, helmet_status, ocr_meta = await run_in_threadpool(
+        detections, plate_numbers, helmet_status, ocr_meta, gemini_result = await run_in_threadpool(
             _run_detection_bounded,
             raw_bytes,
         )
@@ -180,7 +206,13 @@ async def _execute_detection_pipeline(
         response.headers["X-Model-Fallback"] = "true"
 
     elapsed_ms = round((time.perf_counter() - start) * 1000.0, 2)
-    summary = _summarize_detections(detections, plate_numbers, helmet_status, ocr_meta)
+    summary = _summarize_detections(
+        detections,
+        plate_numbers,
+        helmet_status,
+        ocr_meta,
+        gemini_result=gemini_result,
+    )
     return raw_bytes, width, height, summary, detections, elapsed_ms
 
 

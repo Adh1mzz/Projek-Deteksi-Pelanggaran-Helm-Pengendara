@@ -377,6 +377,7 @@ class HelmetPlateDetector:
         self.model_source: str = "unloaded"
         self.inference_imgsz: int = resolve_inference_imgsz()
         self.last_ocr_meta: Dict[int, Dict[str, object]] = {}
+        self.last_gemini_result: Optional[Any] = None
 
     def load(self) -> None:
         if self._model is not None:
@@ -416,6 +417,8 @@ class HelmetPlateDetector:
             raise ValueError("Gagal mendekode byte gambar menjadi array OpenCV.")
 
         imgsz = max(settings.inference_imgsz, self.inference_imgsz, 640)
+        self.last_ocr_meta = {}
+        self.last_gemini_result = None
         predictions = self._model.predict(
             source=img_bgr,
             conf=settings.confidence_threshold,
@@ -507,10 +510,16 @@ class HelmetPlateDetector:
         else:
             helmet_status = "unknown"
 
-        from app.gemini_verifier import verify_with_gemini
+        from app.gemini_verifier import verify_with_gemini_detailed
 
-        verified = verify_with_gemini(image_bytes, helmet_status, plate_numbers, final_detections)
+        verified = verify_with_gemini_detailed(
+            image_bytes,
+            helmet_status,
+            plate_numbers,
+            final_detections,
+        )
+        self.last_gemini_result = verified
         if verified is not None:
-            helmet_status, plate_numbers = verified
+            helmet_status, plate_numbers = verified.helmet_status, verified.plate_numbers
 
         return final_detections, plate_numbers, helmet_status
