@@ -105,6 +105,10 @@ class AppStrings {
   String get viewGuideSubtitle => isEn
       ? 'Interactive tour on how to use MotoCheck'
       : 'Tur interaktif cara menggunakan MotoCheck';
+  String get teamDeveloper => 'Team Developer';
+  String get teamDeveloperSubtitle => isEn
+      ? 'Developers & app credits'
+      : 'Daftar pengembang & kredit aplikasi';
   String get changePassword => isEn ? 'Change Password' : 'Ubah Kata Sandi';
   String get setManualPassword =>
       isEn ? 'Set Manual Password' : 'Atur Kata Sandi Manual';

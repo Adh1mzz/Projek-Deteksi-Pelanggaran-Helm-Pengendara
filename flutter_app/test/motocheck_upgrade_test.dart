@@ -1,4 +1,4 @@
-﻿import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:helmet_plate_detector/core/theme/app_theme.dart';
 import 'package:helmet_plate_detector/models/detection_model.dart';
@@ -191,7 +191,10 @@ void main() {
           ],
           child: MaterialApp(
             theme: themeProvider.lightThemeData,
-            home: const MainNavigationScreen(enableUpdateCheck: false),
+            home: const MainNavigationScreen(
+              enableUpdateCheck: false,
+              enableAutoGuide: false,
+            ),
           ),
         ),
       );

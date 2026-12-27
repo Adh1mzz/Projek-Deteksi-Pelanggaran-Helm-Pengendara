@@ -16,6 +16,7 @@ import '../widgets/brand_logos.dart';
 import '../widgets/user_avatar.dart';
 import 'edit_profile_screen.dart';
 import 'login_screen.dart';
+import 'team_developer_screen.dart';
 import 'view_profile_screen.dart';
 
 /// Evaluasi skor kekuatan kata sandi (0..4) untuk indikator visual real-time.
@@ -46,9 +47,10 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen>
     with WidgetsBindingObserver {
   String _appVersion = '';
+  bool _isOpeningTeamDeveloper = false;
 
   String get _versionLabel =>
-      _appVersion.isNotEmpty ? 'Versi $_appVersion' : 'Versi 1.0.1';
+      _appVersion.isNotEmpty ? 'Versi $_appVersion' : 'Versi 1.0.7';
 
   @override
   void initState() {
@@ -443,7 +445,7 @@ class _ProfileScreenState extends State<ProfileScreen>
         final isEn = AppStrings.of(ctx).isEn;
         final versionText = _appVersion.isNotEmpty
             ? (isEn ? 'Version $_appVersion' : 'Versi $_appVersion')
-            : (isEn ? 'Version 1.0.1' : 'Versi 1.0.1');
+            : (isEn ? 'Version 1.0.7' : 'Versi 1.0.7');
         return AlertDialog(
         title: Text(isEn ? 'About App' : 'Tentang Aplikasi'),
         content: Column(
@@ -633,9 +635,14 @@ class _ProfileScreenState extends State<ProfileScreen>
                                 ),
                               if (user?.isGoogleLinked == true)
                                 _HeroBadgeChip(
+                                  leading: const GoogleBadgeIcon(diameter: 18),
                                   label: user?.hasPassword == true
-                                      ? 'Google + Sandi'
-                                      : 'Google Terhubung',
+                                      ? (strings.isEn
+                                          ? 'Google + Password'
+                                          : 'Google + Sandi')
+                                      : (strings.isEn
+                                          ? 'Google Connected'
+                                          : 'Google Terhubung'),
                                   trailing: const Icon(
                                     LucideIcons.badgeCheck,
                                     size: 14,
@@ -827,6 +834,32 @@ class _ProfileScreenState extends State<ProfileScreen>
                               behavior: SnackBarBehavior.floating,
                             ),
                           );
+                        }
+                      },
+                    ),
+                    const Divider(indent: 16, endIndent: 16),
+                    _ProfileMenuRow(
+                      iconBox: _IconBadge(
+                        bg: theme.colorScheme.primary.withValues(alpha: 0.14),
+                        child: Icon(
+                          Icons.groups_rounded,
+                          size: 19,
+                          color: theme.colorScheme.primary,
+                        ),
+                      ),
+                      title: strings.teamDeveloper,
+                      subtitle: strings.teamDeveloperSubtitle,
+                      onTap: () async {
+                        if (_isOpeningTeamDeveloper) return;
+                        _isOpeningTeamDeveloper = true;
+                        try {
+                          await Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const TeamDeveloperScreen(),
+                            ),
+                          );
+                        } finally {
+                          _isOpeningTeamDeveloper = false;
                         }
                       },
                     ),
@@ -1147,7 +1180,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                       ),
                       title: strings.aboutApp,
                       subtitle: strings.isEn
-                          ? 'MotoCheck • ${_appVersion.isNotEmpty ? 'Version $_appVersion' : 'Version 1.0.1'}'
+                          ? 'MotoCheck • ${_appVersion.isNotEmpty ? 'Version $_appVersion' : 'Version 1.0.7'}'
                           : 'MotoCheck • $_versionLabel',
                       onTap: () => _showAboutDialog(context),
                     ),

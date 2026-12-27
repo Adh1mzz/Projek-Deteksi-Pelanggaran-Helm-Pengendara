@@ -10,11 +10,16 @@ import 'package:helmet_plate_detector/providers/theme_provider.dart';
 import 'package:helmet_plate_detector/screens/history_screen.dart';
 import 'package:helmet_plate_detector/screens/login_screen.dart';
 import 'package:helmet_plate_detector/screens/main_navigation_screen.dart';
+import 'package:helmet_plate_detector/screens/profile_screen.dart';
+import 'package:helmet_plate_detector/screens/team_developer_screen.dart';
+import 'package:helmet_plate_detector/screens/view_profile_screen.dart';
 import 'package:helmet_plate_detector/services/auth_service.dart';
 import 'package:helmet_plate_detector/services/detection_image_service.dart';
 import 'package:helmet_plate_detector/services/storage_service.dart';
+import 'package:helmet_plate_detector/widgets/brand_logos.dart';
 import 'package:helmet_plate_detector/widgets/interactive_guide_overlay.dart';
 import 'package:helmet_plate_detector/widgets/theme_transition_overlay.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
 class _MemStorage extends StorageService {
@@ -22,6 +27,7 @@ class _MemStorage extends StorageService {
   String? preset;
   String? transition;
   String locale = 'id';
+  bool hasSeenGuide = false;
 
   @override
   Future<void> saveThemeMode(ThemeMode m) async => mode = m;
@@ -46,6 +52,17 @@ class _MemStorage extends StorageService {
 
   @override
   Future<String> getLocaleCode() async => locale;
+
+  @override
+  Future<bool> hasSeenInteractiveGuide() async => hasSeenGuide;
+
+  @override
+  Future<void> markInteractiveGuideSeen() async => hasSeenGuide = true;
+
+  @override
+  Future<void> clearSession() async {
+    // Logout TIDAK boleh mereset hasSeenGuide
+  }
 }
 
 class _GoogleErrorAuthProvider extends AuthProvider {
@@ -325,20 +342,21 @@ void main() {
     );
   });
 
-  group('4. Tur Interaktif Lihat Panduan (Deteksi -> Riwayat -> Beranda -> Profil)', () {
+  group('4. Tur Interaktif Tanpa Timer/X/Jeda & Auto-Muncul 1x saat Fresh Install', () {
     testWidgets(
-      'Menu Lihat Panduan berjalan sesuai urutan 1->2->0->3, mendukung Jeda/Kembali/Lewati & ulang bersih',
+      'Fresh install memunculkan panduan otomatis 1x tanpa X/Jeda/Timer, tidak muncul lagi saat dibuka ulang/logout, dan manual Lihat Panduan tetap jalan',
       (WidgetTester tester) async {
         tester.view.physicalSize = const Size(360, 640);
         tester.view.devicePixelRatio = 1.0;
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
 
-        final themeProvider = ThemeProvider(storageService: _MemStorage());
-        final localeProvider = LocaleProvider(storageService: _MemStorage());
+        final storage = _MemStorage();
+        final themeProvider = ThemeProvider(storageService: storage);
+        final localeProvider = LocaleProvider(storageService: storage);
 
-        await tester.pumpWidget(
-          MultiProvider(
+        Widget buildApp({required Key navKey}) {
+          return MultiProvider(
             providers: [
               ChangeNotifierProvider<ThemeProvider>.value(value: themeProvider),
               ChangeNotifierProvider<LocaleProvider>.value(value: localeProvider),
@@ -349,16 +367,68 @@ void main() {
             ],
             child: MaterialApp(
               theme: themeProvider.lightThemeData,
-              home: const MainNavigationScreen(enableUpdateCheck: false),
+              home: MainNavigationScreen(
+                key: navKey,
+                enableUpdateCheck: false,
+                enableAutoGuide: true,
+                storageService: storage,
+              ),
             ),
-          ),
-        );
+          );
+        }
+
+        // a. Simulasi Fresh Install / Clear Data (hasSeenGuide = false) -> otomatis muncul 1x di langkah 1/4 (Deteksi)
+        await tester.pumpWidget(buildApp(navKey: const ValueKey('boot-1')));
         await tester.pumpAndSettle();
 
-        // Pindah ke tab Profil lalu ketuk "Lihat Panduan"
+        expect(storage.hasSeenGuide, isTrue);
+        expect(InteractiveGuideOverlay.stepTabOrder, [1, 2, 0, 3]);
+        expect(find.byType(BackdropFilter), findsOneWidget);
+        expect(find.text('1/4'), findsOneWidget);
+        expect(find.text('Tab Deteksi (Pemeriksaan AI)'), findsOneWidget);
+        // Pastikan TIDAK ADA tombol X, Jeda, Kembali, atau progress bar waktu
+        expect(find.byIcon(LucideIcons.x), findsNothing);
+        expect(find.text('Jeda'), findsNothing);
+        expect(find.text('Lanjut'), findsNothing);
+        expect(find.text('Kembali'), findsNothing);
+        expect(find.byType(LinearProgressIndicator), findsNothing);
+        expect(find.text('Lewati'), findsOneWidget);
+        expect(find.text('Berikutnya'), findsOneWidget);
+
+        // b. Klik Berikutnya manual sampai 4/4 -> Selesai (Deteksi -> Riwayat -> Beranda -> Profil)
+        await tester.tap(find.text('Berikutnya'));
+        await tester.pumpAndSettle();
+        expect(find.text('2/4'), findsOneWidget);
+        expect(find.text('Tab Riwayat Pemeriksaan'), findsOneWidget);
+        expect(find.text('Kembali'), findsNothing);
+        expect(find.text('Lewati'), findsOneWidget);
+
+        await tester.tap(find.text('Berikutnya'));
+        await tester.pumpAndSettle();
+        expect(find.text('3/4'), findsOneWidget);
+        expect(find.text('Tab Beranda (Ringkasan Lapangan)'), findsOneWidget);
+
+        await tester.tap(find.text('Berikutnya'));
+        await tester.pumpAndSettle();
+        expect(find.text('4/4'), findsOneWidget);
+        expect(find.text('Tab Profil & Pengaturan'), findsOneWidget);
+        expect(find.text('Selesai'), findsOneWidget);
+
+        await tester.tap(find.text('Selesai'));
+        await tester.pumpAndSettle();
+        expect(find.byType(InteractiveGuideOverlay), findsNothing);
+        expect(find.byType(BackdropFilter), findsNothing);
+
+        // c. Simulasi logout (clearSession) + buka aplikasi ulang -> TIDAK muncul otomatis lagi
+        await storage.clearSession();
+        expect(storage.hasSeenGuide, isTrue);
+        await tester.pumpWidget(buildApp(navKey: const ValueKey('boot-2')));
+        await tester.pumpAndSettle();
+        expect(find.byType(InteractiveGuideOverlay), findsNothing);
+
+        // d. Buka tab Profil -> klik manual "Lihat Panduan" -> tetap muncul bersih dari 1/4
         await tester.tap(find.text('Profil').last);
         await tester.pumpAndSettle();
-
         final guideMenu = find.text('Lihat Panduan');
         await tester.dragUntilVisible(
           guideMenu,
@@ -366,76 +436,11 @@ void main() {
           const Offset(0, -140),
         );
         await tester.pumpAndSettle();
-        expect(guideMenu, findsOneWidget);
         await tester.tap(guideMenu);
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 400));
-
-        // Langkah 1: Deteksi (index 1) + BackdropFilter blur aktif
-        expect(InteractiveGuideOverlay.stepTabOrder, [1, 2, 0, 3]);
-        expect(find.byType(BackdropFilter), findsOneWidget);
-        expect(find.text('1/4'), findsOneWidget);
-        expect(find.text('Tab Deteksi (Pemeriksaan AI)'), findsOneWidget);
-        expect(find.text('Pemeriksaan'), findsOneWidget);
-
-        // Uji tombol Jeda -> berubah menjadi Lanjut
-        await tester.tap(find.text('Jeda'));
-        await tester.pump();
-        expect(find.text('Lanjut'), findsOneWidget);
-
-        // Langkah 2: Riwayat (index 2)
-        await tester.tap(find.text('Berikutnya'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 420));
-        expect(find.text('2/4'), findsOneWidget);
-        expect(find.text('Tab Riwayat Pemeriksaan'), findsOneWidget);
-        expect(find.text('Riwayat Pemeriksaan'), findsOneWidget);
-
-        // Langkah 3: Beranda (index 0)
-        await tester.tap(find.text('Berikutnya'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 420));
-        expect(find.text('3/4'), findsOneWidget);
-        expect(find.text('Tab Beranda (Ringkasan Lapangan)'), findsOneWidget);
-
-        // Uji Kembali ke Langkah 2
-        await tester.tap(find.text('Kembali'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 420));
-        expect(find.text('2/4'), findsOneWidget);
-
-        // Maju lagi 2 -> 3 -> 4 (Profil)
-        await tester.tap(find.text('Berikutnya'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 420));
-        await tester.tap(find.text('Berikutnya'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 420));
-
-        expect(find.text('4/4'), findsOneWidget);
-        expect(find.text('Tab Profil & Pengaturan'), findsOneWidget);
-        expect(find.text('Selesai'), findsOneWidget);
-
-        // Selesaikan tur -> blur & overlay bersih total
-        await tester.tap(find.text('Selesai'));
         await tester.pumpAndSettle();
-        expect(find.byType(InteractiveGuideOverlay), findsNothing);
-        expect(find.byType(BackdropFilter), findsNothing);
-
-        // Klik "Lihat Panduan" sekali lagi -> harus mulai bersih dari 1/4 (Deteksi)
-        await tester.dragUntilVisible(
-          find.text('Lihat Panduan'),
-          find.byType(ListView).first,
-          const Offset(0, -140),
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Lihat Panduan'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 400));
         expect(find.text('1/4'), findsOneWidget);
-        expect(find.text('Tab Deteksi (Pemeriksaan AI)'), findsOneWidget);
 
-        // Tutup lewat tombol Lewati -> kembali bersih ke Profil tanpa overlay tertinggal
+        // Klik Lewati -> kembali bersih ke Profil tanpa overlay tertinggal
         await tester.tap(find.text('Lewati'));
         await tester.pumpAndSettle();
         expect(find.byType(InteractiveGuideOverlay), findsNothing);
@@ -443,4 +448,130 @@ void main() {
       },
     );
   });
+
+  group('5. Logo Resmi Google pada Profil & Menu Team Developer', () {
+    testWidgets(
+      'ProfileScreen & ViewProfileScreen menampilkan GoogleBadgeIcon resmi di samping kiri Google Terhubung / Tertaut Google',
+      (WidgetTester tester) async {
+        final googleUser = UserModel.fromJson({
+          'id': 'u-g',
+          'name': 'Ilham S',
+          'email': 'lagidipantai@gmail.com',
+          'role': 'Petugas Lapangan',
+          'auth_provider': 'google',
+          'has_password': false,
+          'telegram_linked': false,
+        });
+
+        final auth = _CustomUserAuth(googleUser);
+        final themeProvider = ThemeProvider(storageService: _MemStorage());
+
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<AuthProvider>.value(value: auth),
+              ChangeNotifierProvider<ThemeProvider>.value(value: themeProvider),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.buildTheme(
+                AppThemePreset.tacticalPolriNavy,
+                Brightness.light,
+              ),
+              home: const ProfileScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Google Terhubung'), findsOneWidget);
+        expect(find.byType(GoogleBadgeIcon), findsOneWidget);
+        expect(find.byType(GoogleBrandLogo), findsOneWidget);
+
+        // Cek juga ViewProfileScreen ("Tertaut Google")
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<AuthProvider>.value(value: auth),
+              ChangeNotifierProvider<ThemeProvider>.value(value: themeProvider),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: const ViewProfileScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Tertaut Google'), findsOneWidget);
+        expect(find.byType(GoogleBadgeIcon), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Menu Team Developer di bawah Lihat Panduan membuka Tim Pengembang (3 nama bersih tanpa jabatan/deskripsi + Thanks To)',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(360, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final themeProvider = ThemeProvider(storageService: _MemStorage());
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<AuthProvider>(create: (_) => _StubAuth()),
+              ChangeNotifierProvider<ThemeProvider>.value(value: themeProvider),
+            ],
+            child: MaterialApp(
+              theme: themeProvider.lightThemeData,
+              darkTheme: themeProvider.darkThemeData,
+              home: const ProfileScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final teamMenu = find.text('Team Developer');
+        await tester.dragUntilVisible(
+          teamMenu,
+          find.byType(ListView).first,
+          const Offset(0, -140),
+        );
+        await tester.pumpAndSettle();
+        expect(teamMenu, findsOneWidget);
+
+        await tester.tap(teamMenu);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(TeamDeveloperScreen), findsOneWidget);
+        expect(find.text('Tim Pengembang'), findsWidgets);
+        expect(find.text('Ilham Subaktiar'), findsOneWidget);
+        expect(find.text('Ahmad Faudzul Adhim'), findsOneWidget);
+        expect(find.text('Kevin Rahmat Abdillah'), findsOneWidget);
+        expect(find.text('Thanks To'), findsOneWidget);
+        expect(
+          find.text(
+            'Terima kasih kepada seluruh tim atas kerja sama, waktu, dan kontribusinya dalam menyelesaikan aplikasi ini.',
+          ),
+          findsOneWidget,
+        );
+        // Pastikan jabatan & deskripsi memang sudah dihapus sesuai permintaan user
+        expect(find.textContaining('Lead Full-Stack'), findsNothing);
+        expect(find.textContaining('Technical Writer'), findsNothing);
+      },
+    );
+  });
+}
+
+class _CustomUserAuth extends AuthProvider {
+  final UserModel _u;
+  _CustomUserAuth(this._u);
+
+  @override
+  String? get accessToken => 'stub-tok';
+
+  @override
+  UserModel? get user => _u;
+
+  @override
+  Future<void> refreshProfile() async {}
 }

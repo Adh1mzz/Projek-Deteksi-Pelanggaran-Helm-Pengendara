@@ -9,6 +9,7 @@ import '../providers/auth_provider.dart';
 import '../providers/detection_provider.dart';
 import '../providers/locale_provider.dart';
 import '../providers/theme_provider.dart';
+import '../services/storage_service.dart';
 import '../services/update_checker_service.dart';
 import '../widgets/curved_sliding_notch_nav.dart';
 import '../widgets/interactive_guide_overlay.dart';
@@ -19,10 +20,14 @@ import 'profile_screen.dart';
 
 class MainNavigationScreen extends StatefulWidget {
   final bool enableUpdateCheck;
+  final bool enableAutoGuide;
+  final StorageService? storageService;
 
   const MainNavigationScreen({
     super.key,
     this.enableUpdateCheck = true,
+    this.enableAutoGuide = true,
+    this.storageService,
   });
 
   @override
@@ -30,11 +35,16 @@ class MainNavigationScreen extends StatefulWidget {
 }
 
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
+  late final StorageService _storage =
+      widget.storageService ?? StorageService();
   int _currentIndex = 0;
   int _previousIndex = 0;
   ImageSource? _pendingQuickSource;
   int _quickTriggerNonce = 0;
   bool _isGuideActive = false;
+  bool _isAutoGuideChecking = false;
+  bool _autoGuideEvaluated = false;
+  bool _guideStartedManually = false;
   int _guideSessionId = 0;
   final List<GlobalKey> _navTabKeys = List<GlobalKey>.generate(
     4,
@@ -52,7 +62,65 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           mounted) {
         UpdateCheckerService.checkAndPrompt(context);
       }
+      if (widget.enableAutoGuide && mounted) {
+        _maybeShowFirstInstallGuide();
+      }
     });
+  }
+
+  /// Menampilkan panduan otomatis tepat 1x pada fresh install atau setelah Hapus Data.
+  Future<void> _maybeShowFirstInstallGuide() async {
+    if (!widget.enableAutoGuide ||
+        _isAutoGuideChecking ||
+        _autoGuideEvaluated ||
+        _isGuideActive ||
+        !mounted) {
+      return;
+    }
+    _isAutoGuideChecking = true;
+    try {
+      final hasSeen = await _storage.hasSeenInteractiveGuide();
+      if (!mounted || _isGuideActive) return;
+      if (hasSeen) {
+        _autoGuideEvaluated = true;
+        return;
+      }
+
+      // Pastikan target BottomNavigationBar sudah ter-mount & RenderBox memiliki ukuran
+      final firstTab = InteractiveGuideOverlay.stepTabOrder.first;
+      bool targetReady = false;
+      for (var attempt = 0; attempt < 4; attempt++) {
+        if (!mounted || _isGuideActive) return;
+        final ro = _navTabKeys[firstTab].currentContext?.findRenderObject();
+        if (ro is RenderBox && ro.attached && ro.hasSize) {
+          targetReady = true;
+          break;
+        }
+        await WidgetsBinding.instance.endOfFrame;
+      }
+      if (!targetReady || !mounted || _isGuideActive) {
+        // Jangan hanguskan flag bila layout belum siap
+        return;
+      }
+
+      _autoGuideEvaluated = true;
+      _guideStartedManually = false;
+      setState(() {
+        _guideSessionId++;
+        _isGuideActive = true;
+        if (_currentIndex != firstTab) {
+          _previousIndex = _currentIndex;
+          _currentIndex = firstTab;
+        }
+      });
+
+      // Simpan flag secara atomik segera setelah overlay berhasil ditampilkan
+      await _storage.markInteractiveGuideSeen();
+    } catch (_) {
+      // Jangan pernah memblokir pengguna bila storage lokal error
+    } finally {
+      _isAutoGuideChecking = false;
+    }
   }
 
   Future<void> _loadInitialData() async {
@@ -86,7 +154,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   }
 
   void _startInteractiveGuide() {
-    if (!mounted) return;
+    if (!mounted || _isGuideActive) return;
+    _guideStartedManually = true;
     setState(() {
       _guideSessionId++;
       _isGuideActive = true;
@@ -100,11 +169,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   void _closeInteractiveGuide() {
     if (!mounted) return;
+    final targetTab = _guideStartedManually ? 3 : 0;
     setState(() {
       _isGuideActive = false;
-      if (_currentIndex != 3) {
+      if (_currentIndex != targetTab) {
         _previousIndex = _currentIndex;
-        _currentIndex = 3;
+        _currentIndex = targetTab;
       }
     });
   }

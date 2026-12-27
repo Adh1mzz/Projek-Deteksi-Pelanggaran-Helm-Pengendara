@@ -177,3 +177,102 @@ class _FlagPainter extends CustomPainter {
   bool shouldRepaint(covariant _FlagPainter oldDelegate) =>
       oldDelegate.isEnglish != isEnglish;
 }
+
+/// Logo resmi Google ("G" 4 warna standar Google: #4285F4, #EA4335, #FBBC05, #34A853).
+class GoogleBrandLogo extends StatelessWidget {
+  final double size;
+
+  const GoogleBrandLogo({super.key, this.size = 20});
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: Size.square(size),
+      painter: _GoogleBrandLogoPainter(),
+    );
+  }
+}
+
+/// Logo resmi Google di dalam lingkaran putih bersih agar tetap kontras tajam
+/// di atas kartu gradien biru/emerald/gelap maupun latar terang.
+class GoogleBadgeIcon extends StatelessWidget {
+  final double diameter;
+  final bool showBorder;
+
+  const GoogleBadgeIcon({
+    super.key,
+    this.diameter = 18,
+    this.showBorder = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: diameter,
+      height: diameter,
+      padding: EdgeInsets.all(diameter * 0.16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        shape: BoxShape.circle,
+        border: showBorder
+            ? Border.all(
+                color: const Color(0xFFE2E8F0),
+                width: 0.9,
+              )
+            : null,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.10),
+            blurRadius: 2,
+            offset: const Offset(0, 1),
+          ),
+        ],
+      ),
+      child: GoogleBrandLogo(size: diameter * 0.68),
+    );
+  }
+}
+
+class _GoogleBrandLogoPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.width / 2;
+    final stroke = size.width * 0.20;
+    final rect = Rect.fromCircle(center: center, radius: radius - stroke / 2);
+
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.butt;
+
+    // Merah (#EA4335) — kuadran atas
+    paint.color = const Color(0xFFEA4335);
+    canvas.drawArc(rect, -2.55, 1.85, false, paint);
+
+    // Kuning (#FBBC05) — kuadran kiri
+    paint.color = const Color(0xFFFBBC05);
+    canvas.drawArc(rect, 2.55, 1.18, false, paint);
+
+    // Hijau (#34A853) — kuadran bawah
+    paint.color = const Color(0xFF34A853);
+    canvas.drawArc(rect, 0.72, 1.83, false, paint);
+
+    // Biru (#4285F4) — kuadran kanan bawah + palang tengah G
+    paint.color = const Color(0xFF4285F4);
+    canvas.drawArc(rect, -0.15, 0.88, false, paint);
+
+    final barPaint = Paint()
+      ..color = const Color(0xFF4285F4)
+      ..strokeWidth = stroke
+      ..style = PaintingStyle.stroke;
+    canvas.drawLine(
+      Offset(center.dx, center.dy),
+      Offset(size.width - stroke * 0.35, center.dy),
+      barPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}

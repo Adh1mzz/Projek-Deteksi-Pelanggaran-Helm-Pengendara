@@ -1,6 +1,7 @@
-﻿"""Utilitas autentikasi JWT, hashing bcrypt, verifikasi Google/Apple, dan email reset sandi."""
+"""Utilitas autentikasi JWT, hashing bcrypt, verifikasi Google/Apple, dan email reset sandi."""
 
 import hashlib
+import html
 import logging
 import smtplib
 import ssl
@@ -8,6 +9,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
+from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
 import bcrypt
@@ -282,6 +284,195 @@ def is_smtp_configured() -> bool:
     return True
 
 
+EMAIL_ASSETS_DIR = Path(__file__).resolve().parent / "assets"
+DEVELOPER_WHATSAPP_NUMBER = "6281231070453"
+DEVELOPER_WHATSAPP_URL = (
+    "https://wa.me/6281231070453"
+    "?text=Halo%20Developer%20MotoCheck%2C%20saya%20mengalami%20kendala%20reset%20kata%20sandi."
+)
+
+
+def build_reset_code_email_message(
+    *,
+    recipient_email: str,
+    code: str,
+    sender: str,
+    expire_minutes: int = 15,
+) -> EmailMessage:
+    """Bangun email transaksional reset kata sandi MotoCheck (light elegan, CID PNG, anti-spam)."""
+    clean_code = html.escape(code.strip())
+    clean_sender = sender.strip()
+    sender_email = (
+        clean_sender.split("<")[-1].rstrip(">").strip()
+        if "<" in clean_sender
+        else clean_sender
+    )
+    domain = sender_email.split("@")[-1].strip() if "@" in sender_email else "motocheck.id"
+
+    logo_path = EMAIL_ASSETS_DIR / "motocheck_logo_email.png"
+    wa_path = EMAIL_ASSETS_DIR / "whatsapp_official.png"
+    has_logo = logo_path.is_file()
+    has_wa = wa_path.is_file()
+
+    logo_cid = make_msgid(domain=domain)
+    wa_cid = make_msgid(domain=domain)
+    logo_cid_ref = logo_cid[1:-1]
+    wa_cid_ref = wa_cid[1:-1]
+
+    msg = EmailMessage()
+    msg["Subject"] = "Kode verifikasi reset kata sandi MotoCheck"
+    msg["From"] = f"MotoCheck <{sender_email}>"
+    msg["To"] = recipient_email.strip()
+    msg["Reply-To"] = f"MotoCheck <{sender_email}>"
+    msg["Date"] = formatdate(localtime=True)
+    msg["Message-ID"] = make_msgid(domain=domain)
+    msg["Auto-Submitted"] = "auto-generated"
+    msg["X-Auto-Response-Suppress"] = "All"
+
+    plain_body = (
+        "Halo,\n\n"
+        "Kami menerima permintaan untuk mengatur ulang kata sandi akun MotoCheck Anda.\n"
+        f"Kode verifikasi Anda: {code.strip()}\n\n"
+        f"Kode ini berlaku selama {expire_minutes} menit dan hanya dapat digunakan satu kali.\n"
+        "Masukkan kode tersebut di aplikasi MotoCheck untuk menyimpan kata sandi baru Anda.\n\n"
+        "Jika Anda tidak meminta pengaturan ulang kata sandi, abaikan email ini.\n\n"
+        "---\n"
+        "Jika ada kendala, hubungi Developer via WhatsApp:\n"
+        f"WhatsApp: +62 812-3107-0453 ({DEVELOPER_WHATSAPP_NUMBER})\n"
+        f"Tautan langsung: {DEVELOPER_WHATSAPP_URL}\n\n"
+        "Salam,\n"
+        "Tim MotoCheck — Traffic Safety & Enforcement"
+    )
+
+    logo_html = (
+        f"<img src='cid:{logo_cid_ref}' alt='MotoCheck' width='84' height='84' "
+        "style='display:block;margin:0 auto 10px auto;width:84px;height:84px;"
+        "border-radius:16px;border:0;outline:none;text-decoration:none;' />"
+        if has_logo
+        else ""
+    )
+    wa_icon_html = (
+        f"<img src='cid:{wa_cid_ref}' alt='WhatsApp' width='20' height='20' "
+        "style='display:inline-block;vertical-align:middle;width:20px;height:20px;"
+        "border:0;outline:none;margin-right:8px;' />"
+        if has_wa
+        else ""
+    )
+
+    html_body = f"""<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light only" />
+  <meta name="supported-color-schemes" content="light only" />
+  <title>Reset kata sandi MotoCheck</title>
+</head>
+<body style="margin:0;padding:0;background-color:#F4F7F6;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;">
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:#F4F7F6;padding:28px 14px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:520px;background-color:#FFFFFF;border:1px solid #E2E8F0;border-radius:16px;overflow:hidden;box-shadow:0 4px 16px rgba(15,23,42,0.06);">
+          <!-- Aksen garis emerald atas -->
+          <tr>
+            <td style="height:5px;background:linear-gradient(90deg,#0F766E,#059669,#10B981);background-color:#059669;font-size:0;line-height:0;">&nbsp;</td>
+          </tr>
+          <!-- Header Logo MotoCheck -->
+          <tr>
+            <td align="center" style="padding:26px 28px 14px 28px;background-color:#FFFFFF;">
+              {logo_html}
+              <div style="font-size:19px;font-weight:800;color:#0F172A;letter-spacing:-0.2px;line-height:1.25;">MotoCheck</div>
+              <div style="font-size:11px;font-weight:700;color:#059669;letter-spacing:1.1px;text-transform:uppercase;margin-top:3px;">Traffic Safety &amp; Enforcement</div>
+            </td>
+          </tr>
+          <!-- Garis tipis pemisah header -->
+          <tr>
+            <td style="padding:0 28px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td style="border-bottom:1px solid #E2E8F0;font-size:0;line-height:0;">&nbsp;</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <!-- Konten Utama -->
+          <tr>
+            <td style="padding:24px 28px 20px 28px;background-color:#FFFFFF;">
+              <h1 style="margin:0 0 10px 0;font-size:18px;font-weight:700;color:#0F172A;line-height:1.35;">Reset kata sandi MotoCheck</h1>
+              <p style="margin:0 0 20px 0;font-size:14px;line-height:1.6;color:#334155;">
+                Kami menerima permintaan untuk mengatur ulang kata sandi akun MotoCheck Anda. Gunakan kode verifikasi berikut di dalam aplikasi:
+              </p>
+              <!-- Kotak Kode Verifikasi 6 Karakter -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px 0;">
+                <tr>
+                  <td align="center" style="background-color:#ECFDF5;border:1.5px solid #10B981;border-radius:12px;padding:18px 16px;">
+                    <div style="font-size:11px;font-weight:700;color:#047857;letter-spacing:1px;text-transform:uppercase;margin-bottom:6px;">Kode Verifikasi</div>
+                    <div style="font-family:Consolas,'Courier New',monospace;font-size:30px;font-weight:800;color:#065F46;letter-spacing:8px;line-height:1.2;">{clean_code}</div>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:0 0 10px 0;font-size:13.5px;line-height:1.6;color:#334155;">
+                Kode ini berlaku selama <strong style="color:#0F172A;">{expire_minutes} menit</strong> dan hanya dapat digunakan satu kali.
+              </p>
+              <p style="margin:0;font-size:12.5px;line-height:1.6;color:#64748B;">
+                Jika Anda tidak meminta pengaturan ulang kata sandi, abaikan email ini.
+              </p>
+            </td>
+          </tr>
+          <!-- Footer Kontak Developer WhatsApp Resmi -->
+          <tr>
+            <td style="padding:0 28px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td style="border-top:1px solid #E2E8F0;font-size:0;line-height:0;">&nbsp;</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding:18px 28px 26px 28px;background-color:#F8FAFC;">
+              <p style="margin:0 0 12px 0;font-size:13px;font-weight:600;color:#334155;">
+                Jika ada kendala, hubungi Developer
+              </p>
+              <a href="{DEVELOPER_WHATSAPP_URL}" target="_blank" rel="noopener noreferrer"
+                 style="display:inline-block;background-color:#25D366;color:#FFFFFF;text-decoration:none;font-size:13.5px;font-weight:700;padding:10px 18px;border-radius:999px;line-height:20px;">
+                {wa_icon_html}<span style="vertical-align:middle;color:#FFFFFF;">Hubungi via WhatsApp</span>
+              </a>
+              <p style="margin:12px 0 0 0;font-size:11.5px;color:#64748B;">
+                WhatsApp Resmi Developer: +62 812-3107-0453
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>"""
+
+    msg.set_content(plain_body, charset="utf-8")
+    msg.add_alternative(html_body, subtype="html", charset="utf-8")
+
+    html_part = msg.get_payload()[-1]
+    if has_logo:
+        html_part.add_related(
+            logo_path.read_bytes(),
+            maintype="image",
+            subtype="png",
+            cid=logo_cid,
+            filename="motocheck_logo.png",
+        )
+    if has_wa:
+        html_part.add_related(
+            wa_path.read_bytes(),
+            maintype="image",
+            subtype="png",
+            cid=wa_cid,
+            filename="whatsapp_official.png",
+        )
+    return msg
+
+
 def send_reset_code_email(
     recipient_email: str,
     code: str,
@@ -309,47 +500,12 @@ def send_reset_code_email(
         logger.error("Pengiriman email reset ke %s gagal: %s", recipient_email, msg)
         return False, msg
 
-    msg = EmailMessage()
-    msg["Subject"] = "Kode verifikasi reset kata sandi akun MotoCheck"
-    msg["From"] = f"MotoCheck <{sender}>" if "<" not in sender else sender
-    msg["To"] = recipient_email
-    msg["Reply-To"] = sender
-    msg["Date"] = formatdate(localtime=True)
-    domain = sender.split("@")[-1].rstrip(">").strip() if "@" in sender else "motocheck.local"
-    msg["Message-ID"] = make_msgid(domain=domain)
-
-    plain_body = (
-        "Halo,\n\n"
-        "Kami menerima permintaan untuk mengatur ulang kata sandi akun MotoCheck Anda.\n"
-        f"Kode verifikasi Anda: {code}\n"
-        f"Masa berlaku: {expire_minutes} menit (hanya dapat digunakan satu kali).\n\n"
-        "Masukkan kode tersebut di aplikasi MotoCheck untuk menyimpan kata sandi baru Anda.\n"
-        "Jika Anda tidak meminta pengaturan ulang kata sandi, abaikan email ini."
+    msg = build_reset_code_email_message(
+        recipient_email=recipient_email,
+        code=code,
+        sender=sender,
+        expire_minutes=expire_minutes,
     )
-    html_body = (
-        "<!doctype html>"
-        "<html lang='id'><body style='margin:0;padding:24px;background:#F8FAFC;"
-        "font-family:Segoe UI,Arial,sans-serif;color:#0F172A;'>"
-        "<div style='max-width:480px;margin:0 auto;background:#FFFFFF;"
-        "border:1px solid #E2E8F0;border-top:3px solid #059669;border-radius:10px;padding:28px;'>"
-        "<p style='margin:0 0 12px;font-size:17px;font-weight:600;color:#0F172A;'>"
-        "Reset kata sandi MotoCheck</p>"
-        "<p style='margin:0 0 18px;font-size:14px;line-height:1.5;color:#334155;'>"
-        "Kami menerima permintaan untuk mengatur ulang kata sandi akun MotoCheck Anda. "
-        "Gunakan kode verifikasi berikut di dalam aplikasi:</p>"
-        "<div style='margin:0 0 18px;padding:14px 18px;background:#F1F5F9;"
-        "border-left:3px solid #059669;border-radius:6px;font-family:Consolas,monospace;"
-        "font-size:22px;font-weight:700;color:#0F172A;'>"
-        f"{code}"
-        "</div>"
-        f"<p style='margin:0 0 10px;font-size:13px;line-height:1.5;color:#334155;'>"
-        f"Kode ini berlaku selama <strong>{expire_minutes} menit</strong> dan hanya dapat digunakan satu kali.</p>"
-        "<p style='margin:0;font-size:12px;line-height:1.5;color:#64748B;'>"
-        "Jika Anda tidak meminta pengaturan ulang kata sandi, abaikan email ini.</p>"
-        "</div></body></html>"
-    )
-    msg.set_content(plain_body)
-    msg.add_alternative(html_body, subtype="html")
 
     tls_context = ssl.create_default_context()
     try:

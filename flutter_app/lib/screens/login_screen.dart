@@ -11,6 +11,7 @@ import '../core/theme/app_theme.dart';
 import '../providers/auth_provider.dart';
 import '../providers/theme_provider.dart';
 import '../widgets/animated_rider_illustration.dart';
+import '../widgets/brand_logos.dart';
 import 'main_navigation_screen.dart';
 import 'register_screen.dart';
 
@@ -713,7 +714,7 @@ class _LoginScreenState extends State<LoginScreen>
                                     key: ValueKey('google_idle'),
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: [
-                                      _GoogleLogoMark(),
+                                      GoogleBrandLogo(size: 20),
                                       SizedBox(width: 12),
                                       Text(
                                         'Masuk dengan Google',
@@ -790,56 +791,4 @@ class _LoginScreenState extends State<LoginScreen>
       ),
     );
   }
-}
-
-class _GoogleLogoMark extends StatelessWidget {
-  const _GoogleLogoMark();
-
-  @override
-  Widget build(BuildContext context) {
-    return CustomPaint(
-      size: const Size(20, 20),
-      painter: _GoogleLogoPainter(),
-    );
-  }
-}
-
-class _GoogleLogoPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.width / 2;
-    final stroke = size.width * 0.2;
-    final rect = Rect.fromCircle(center: center, radius: radius - stroke / 2);
-
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
-      ..strokeCap = StrokeCap.butt;
-
-    paint.color = const Color(0xFFEA4335);
-    canvas.drawArc(rect, -2.55, 1.85, false, paint);
-
-    paint.color = const Color(0xFFFBBC05);
-    canvas.drawArc(rect, 2.55, 1.18, false, paint);
-
-    paint.color = const Color(0xFF34A853);
-    canvas.drawArc(rect, 0.72, 1.83, false, paint);
-
-    paint.color = const Color(0xFF4285F4);
-    canvas.drawArc(rect, -0.15, 0.88, false, paint);
-
-    final barPaint = Paint()
-      ..color = const Color(0xFF4285F4)
-      ..strokeWidth = stroke
-      ..style = PaintingStyle.stroke;
-    canvas.drawLine(
-      Offset(center.dx, center.dy),
-      Offset(size.width - stroke * 0.35, center.dy),
-      barPaint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

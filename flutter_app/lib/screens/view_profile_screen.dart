@@ -114,16 +114,26 @@ class _ViewProfileScreenState extends State<ViewProfileScreen> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const MetaVerifiedBadge(size: 14),
-                          const SizedBox(width: 6),
-                          Text(
-                            accountBadge,
-                            style: TextStyle(
-                              color: isDark
-                                  ? const Color(0xFF60A5FA)
-                                  : const Color(0xFF0070D2),
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
+                          if (user?.isGoogleLinked == true)
+                            GoogleBadgeIcon(
+                              diameter: 18,
+                              showBorder: !isDark,
+                            )
+                          else
+                            const MetaVerifiedBadge(size: 14),
+                          const SizedBox(width: 7),
+                          Flexible(
+                            child: Text(
+                              accountBadge,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: isDark
+                                    ? const Color(0xFF60A5FA)
+                                    : const Color(0xFF0070D2),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                         ],

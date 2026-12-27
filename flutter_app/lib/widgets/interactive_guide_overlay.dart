@@ -32,22 +32,21 @@ class _GuideStepSpec {
   });
 }
 
-/// Overlay tur interaktif "Lihat Panduan" untuk MotoCheck.
+/// Overlay tur interaktif "Lihat Panduan" untuk MotoCheck (manual step-by-step tanpa timer).
 ///
-/// Urutan tab WAJIB (bukan kiri-ke-kanan):
+/// Urutan tab WAJIB:
 /// 1. Deteksi (index 1) -> 2. Riwayat (index 2) -> 3. Beranda (index 0) -> 4. Profil (index 3)
 ///
 /// Efek visual:
 /// - Latar belakang + tab lain diblur lembut (`BackdropFilter` sigma 5.5 + scrim adaptif tema)
 /// - Area tab target pada Bottom Navigation Bar dipotong tajam (`PathFillType.evenOdd`)
 ///   mencakup lingkaran convex/FAB + label tanpa terpotong, disertai glow aksen tema aktif
-/// - Kartu penjelasan tajam berada di lapisan teratas dengan auto-advance + kontrol lengkap
+/// - Kartu penjelasan tajam di lapisan teratas dengan 2 tombol bersih: Lewati & Berikutnya / Selesai
 class InteractiveGuideOverlay extends StatefulWidget {
   final List<GlobalKey> navTabKeys;
   final ValueChanged<int> onSwitchTab;
   final VoidCallback onClose;
   final AppPresetPalette palette;
-  final Duration stepDuration;
 
   const InteractiveGuideOverlay({
     super.key,
@@ -55,7 +54,6 @@ class InteractiveGuideOverlay extends StatefulWidget {
     required this.onSwitchTab,
     required this.onClose,
     required this.palette,
-    this.stepDuration = const Duration(milliseconds: 6500),
   });
 
   /// Urutan langkah resmi tur MotoCheck (publik agar dapat diverifikasi di unit/widget test).
@@ -69,7 +67,7 @@ class InteractiveGuideOverlay extends StatefulWidget {
 }
 
 class _InteractiveGuideOverlayState extends State<InteractiveGuideOverlay>
-    with TickerProviderStateMixin, WidgetsBindingObserver {
+    with TickerProviderStateMixin {
   static const List<_GuideStepSpec> _steps = [
     // Langkah 1 — Deteksi (index 1)
     _GuideStepSpec(
@@ -117,7 +115,7 @@ class _InteractiveGuideOverlayState extends State<InteractiveGuideOverlay>
         'Edit plate numbers, export CSV reports, or delete records via swipe / trash icon.',
       ],
     ),
-    // Langkah 3 — Beranda (index 0) — 100% sesuai audit kode home_screen.dart
+    // Langkah 3 — Beranda (index 0)
     _GuideStepSpec(
       tabIndex: 0,
       icon: LucideIcons.house,
@@ -138,7 +136,7 @@ class _InteractiveGuideOverlayState extends State<InteractiveGuideOverlay>
         'Quick Telegram Bot strip (@DeteksiPelanggaran_bot), fast Take Photo / Gallery buttons, and Recent Inspections timeline.',
       ],
     ),
-    // Langkah 4 — Profil (index 3) — 100% sesuai audit kode profile_screen.dart
+    // Langkah 4 — Profil (index 3)
     _GuideStepSpec(
       tabIndex: 3,
       icon: LucideIcons.userRound,
@@ -151,24 +149,22 @@ class _InteractiveGuideOverlayState extends State<InteractiveGuideOverlay>
       bulletsId: [
         'Atur akun lewat Lihat Profil, Ubah Profil, Ubah Kata Sandi, serta Hubungkan Telegram (@DeteksiPelanggaran_bot).',
         'Kustomisasi Ubah Tema (terang/gelap), 6 Pilihan Warna, 3 Animasi Sapuan Tema, dan Bahasa Aplikasi (ID/EN).',
-        'Ulangi tur kapan saja via Lihat Panduan, cek Bantuan & Tentang Aplikasi (MotoCheck), atau Keluar Akun.',
+        'Ulangi tur kapan saja via Lihat Panduan, cek Team Developer, Bantuan & Tentang Aplikasi, atau Keluar Akun.',
       ],
       bulletsEn: [
         'Manage View Profile, Edit Profile, Change Password, and Connect Telegram (@DeteksiPelanggaran_bot).',
         'Customize Theme (light/dark), 6 Color Themes, 3 Theme Sweep Animations, and App Language (ID/EN).',
-        'Replay this tour via View Guide, check Help & About App (MotoCheck), or Sign Out.',
+        'Replay this tour via View Guide, view Team Developer, Help & About App, or Sign Out.',
       ],
     ),
   ];
 
   int _stepIndex = 0;
   int _stepGeneration = 0;
-  bool _isPaused = false;
   bool _isClosed = false;
 
   late final AnimationController _fadeController;
   late final AnimationController _spotlightController;
-  late final AnimationController _progressController;
 
   Rect? _fromRect;
   Rect? _toRect;
@@ -177,8 +173,6 @@ class _InteractiveGuideOverlayState extends State<InteractiveGuideOverlay>
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-
     _fadeController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 240),
@@ -188,39 +182,16 @@ class _InteractiveGuideOverlayState extends State<InteractiveGuideOverlay>
       duration: const Duration(milliseconds: 360),
     )..addListener(_onSpotlightTick);
 
-    _progressController = AnimationController(
-      vsync: this,
-      duration: widget.stepDuration,
-    )..addStatusListener(_onProgressStatus);
-
     _fadeController.forward();
     _enterStep(0, animateSpotlight: false, notifyTabSwitch: false);
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (_isClosed) return;
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive) {
-      if (_progressController.isAnimating) {
-        _progressController.stop();
-      }
-    } else if (state == AppLifecycleState.resumed) {
-      if (!_isPaused && mounted && !_isClosed) {
-        _progressController.forward();
-      }
-    }
-  }
-
-  @override
   void dispose() {
     _isClosed = true;
-    WidgetsBinding.instance.removeObserver(this);
     _spotlightController.removeListener(_onSpotlightTick);
-    _progressController.removeStatusListener(_onProgressStatus);
     _fadeController.dispose();
     _spotlightController.dispose();
-    _progressController.dispose();
     super.dispose();
   }
 
@@ -230,17 +201,6 @@ class _InteractiveGuideOverlayState extends State<InteractiveGuideOverlay>
     final lerped = Rect.lerp(_fromRect ?? _toRect!, _toRect!, t);
     if (lerped != null) {
       setState(() => _currentRect = lerped);
-    }
-  }
-
-  void _onProgressStatus(AnimationStatus status) {
-    if (_isClosed || !mounted || _isPaused) return;
-    if (status == AnimationStatus.completed) {
-      if (_stepIndex < _steps.length - 1) {
-        _goToStep(_stepIndex + 1);
-      } else {
-        _finishTour();
-      }
     }
   }
 
@@ -254,11 +214,12 @@ class _InteractiveGuideOverlayState extends State<InteractiveGuideOverlay>
     final topLeft = ro.localToGlobal(Offset.zero);
     final size = ro.size;
     final screenSize = MediaQuery.sizeOf(context);
-    // Padding aman agar lingkaran convex + halo ring atas & label bawah tidak terpotong
     final left = (topLeft.dx + 4.0).clamp(4.0, screenSize.width - 20.0);
-    final right = (topLeft.dx + size.width - 4.0).clamp(left + 20.0, screenSize.width - 4.0);
+    final right =
+        (topLeft.dx + size.width - 4.0).clamp(left + 20.0, screenSize.width - 4.0);
     final top = (topLeft.dy - 6.0).clamp(0.0, screenSize.height - 20.0);
-    final bottom = (topLeft.dy + size.height + 4.0).clamp(top + 20.0, screenSize.height);
+    final bottom =
+        (topLeft.dy + size.height + 4.0).clamp(top + 20.0, screenSize.height);
     return Rect.fromLTRB(left, top, right, bottom);
   }
 
@@ -272,20 +233,15 @@ class _InteractiveGuideOverlayState extends State<InteractiveGuideOverlay>
     final gen = ++_stepGeneration;
     final targetTab = _steps[clamped].tabIndex;
 
-    _progressController.stop();
-    _progressController.reset();
-
     if (notifyTabSwitch) {
       setState(() {
         _stepIndex = clamped;
       });
-      // Pindahkan Bottom Navigation Bar asli secara nyata
       widget.onSwitchTab(targetTab);
     } else {
       _stepIndex = clamped;
     }
 
-    // Tunggu frame selesai sebelum membaca RenderBox agar koordinat spotlight presisi
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _isClosed || gen != _stepGeneration) return;
       final measured = _measureTargetRect(targetTab);
@@ -302,9 +258,6 @@ class _InteractiveGuideOverlayState extends State<InteractiveGuideOverlay>
           });
         }
       }
-      if (!_isPaused && mounted && !_isClosed && gen == _stepGeneration) {
-        _progressController.forward(from: 0.0);
-      }
     });
   }
 
@@ -313,21 +266,10 @@ class _InteractiveGuideOverlayState extends State<InteractiveGuideOverlay>
     _enterStep(idx, animateSpotlight: true);
   }
 
-  void _togglePause() {
-    if (_isClosed || !mounted) return;
-    setState(() => _isPaused = !_isPaused);
-    if (_isPaused) {
-      _progressController.stop();
-    } else {
-      _progressController.forward();
-    }
-  }
-
   void _finishTour() {
     if (_isClosed) return;
     _isClosed = true;
     _stepGeneration++;
-    _progressController.stop();
     _spotlightController.stop();
     widget.onClose();
   }
@@ -345,7 +287,6 @@ class _InteractiveGuideOverlayState extends State<InteractiveGuideOverlay>
         ? widget.palette.accentDark
         : widget.palette.accentLight;
 
-    // Fallback rect yang aman bila RenderBox belum sempat terukur di frame pertama
     final fallbackSlotW = screenSize.width / 4;
     final fallbackTop = screenSize.height - media.padding.bottom - 90.0;
     final holeRect = _currentRect ??
@@ -378,12 +319,11 @@ class _InteractiveGuideOverlayState extends State<InteractiveGuideOverlay>
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // 1. Lapisan blur lembut + scrim gelap/terang adaptif, dipotong tajam di area tab target
+            // 1. Lapisan blur lembut + scrim adaptif, dipotong tajam di area tab target
             RepaintBoundary(
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTapUp: (details) {
-                  // Ketuk area spotlight target untuk lanjut langkah & reset timer rapi
                   if (holeRect.contains(details.globalPosition)) {
                     if (isLast) {
                       _finishTour();
@@ -408,7 +348,7 @@ class _InteractiveGuideOverlayState extends State<InteractiveGuideOverlay>
               ),
             ),
 
-            // 2. Ring/glow tipis mengikuti warna tema aktif mengelilingi lubang spotlight tajam
+            // 2. Ring/glow aksen tema mengelilingi lubang spotlight tajam
             Positioned.fill(
               child: IgnorePointer(
                 child: CustomPaint(
@@ -421,7 +361,7 @@ class _InteractiveGuideOverlayState extends State<InteractiveGuideOverlay>
               ),
             ),
 
-            // 3. Kartu Penjelasan Coach-Mark tajam di lapisan paling atas (di luar layer blur)
+            // 3. Kartu Penjelasan Coach-Mark tajam (tanpa X, tanpa Jeda, tanpa timer)
             Positioned(
               left: 16,
               right: 16,
@@ -450,28 +390,16 @@ class _InteractiveGuideOverlayState extends State<InteractiveGuideOverlay>
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // Progress bar timer auto-advance
-                      AnimatedBuilder(
-                        animation: _progressController,
-                        builder: (context, _) {
-                          return LinearProgressIndicator(
-                            value: _progressController.value.clamp(0.0, 1.0),
-                            minHeight: 3.5,
-                            backgroundColor: accentColor.withValues(alpha: 0.14),
-                            valueColor: AlwaysStoppedAnimation<Color>(accentColor),
-                          );
-                        },
-                      ),
-
                       Flexible(
                         child: SingleChildScrollView(
-                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              // Header baris: badge progres + judul + tombol Lewati (X)
+                              // Header rapi sejajar: badge progres 1/4 + judul (tanpa tombol X)
                               Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
                                 children: [
                                   Container(
                                     padding: const EdgeInsets.symmetric(
@@ -502,39 +430,22 @@ class _InteractiveGuideOverlayState extends State<InteractiveGuideOverlay>
                                       ],
                                     ),
                                   ),
-                                  const SizedBox(width: 8),
+                                  const SizedBox(width: 10),
                                   Expanded(
                                     child: Text(
                                       title,
-                                      maxLines: 1,
+                                      maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                       style: theme.textTheme.titleSmall?.copyWith(
                                         fontWeight: FontWeight.w800,
                                       ),
                                     ),
                                   ),
-                                  IconButton(
-                                    visualDensity: VisualDensity.compact,
-                                    padding: EdgeInsets.zero,
-                                    constraints: const BoxConstraints(
-                                      minWidth: 32,
-                                      minHeight: 32,
-                                    ),
-                                    onPressed: _finishTour,
-                                    tooltip: isEn ? 'Skip' : 'Lewati',
-                                    icon: Icon(
-                                      LucideIcons.x,
-                                      size: 18,
-                                      color: isDark
-                                          ? AppColors.darkTextSecondary
-                                          : AppColors.lightTextSecondary,
-                                    ),
-                                  ),
                                 ],
                               ),
 
                               if (intro != null && intro.isNotEmpty) ...[
-                                const SizedBox(height: 8),
+                                const SizedBox(height: 10),
                                 Container(
                                   padding: const EdgeInsets.all(10),
                                   decoration: BoxDecoration(
@@ -556,7 +467,7 @@ class _InteractiveGuideOverlayState extends State<InteractiveGuideOverlay>
                                 ),
                               ],
 
-                              const SizedBox(height: 8),
+                              const SizedBox(height: 10),
                               Text(
                                 body,
                                 style: theme.textTheme.bodySmall?.copyWith(
@@ -603,72 +514,39 @@ class _InteractiveGuideOverlayState extends State<InteractiveGuideOverlay>
                         ),
                       ),
 
-                      // Baris tombol kontrol: Kembali/Lewati | Jeda/Lanjut | Berikutnya/Selesai
+                      // Footer bersih: HANYA 2 tombol — Lewati (kiri) & Berikutnya/Selesai (kanan)
                       Container(
                         width: double.infinity,
-                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                        padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
                         decoration: BoxDecoration(
                           border: Border(
                             top: BorderSide(color: theme.colorScheme.outline),
                           ),
                         ),
-                        child: Wrap(
-                          alignment: WrapAlignment.spaceBetween,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 6,
-                          runSpacing: 6,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            if (_stepIndex > 0)
-                              _GuideActionPill(
-                                label: isEn ? 'Back' : 'Kembali',
-                                icon: LucideIcons.chevronLeft,
-                                textColor: theme.colorScheme.onSurface,
-                                bgColor: Colors.transparent,
-                                onTap: () => _goToStep(_stepIndex - 1),
-                              )
-                            else
-                              _GuideActionPill(
-                                label: isEn ? 'Skip' : 'Lewati',
-                                textColor: isDark
-                                    ? AppColors.darkTextSecondary
-                                    : AppColors.lightTextSecondary,
-                                bgColor: Colors.transparent,
-                                onTap: _finishTour,
-                              ),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                _GuideActionPill(
-                                  label: _isPaused
-                                      ? (isEn ? 'Resume' : 'Lanjut')
-                                      : (isEn ? 'Pause' : 'Jeda'),
-                                  icon: _isPaused
-                                      ? LucideIcons.play
-                                      : LucideIcons.pause,
-                                  textColor: theme.colorScheme.onSurface,
-                                  bgColor: isDark
-                                      ? Colors.white.withValues(alpha: 0.07)
-                                      : Colors.black.withValues(alpha: 0.04),
-                                  borderColor: theme.colorScheme.outline,
-                                  onTap: _togglePause,
-                                ),
-                                _GuideActionPill(
-                                  label: isLast
-                                      ? (isEn ? 'Done' : 'Selesai')
-                                      : (isEn ? 'Next' : 'Berikutnya'),
-                                  trailingIcon: isLast
-                                      ? LucideIcons.check
-                                      : LucideIcons.chevronRight,
-                                  textColor: Colors.white,
-                                  bgColor: accentColor,
-                                  fontWeight: FontWeight.w800,
-                                  onTap: isLast
-                                      ? _finishTour
-                                      : () => _goToStep(_stepIndex + 1),
-                                ),
-                              ],
+                            _GuideActionPill(
+                              label: isEn ? 'Skip' : 'Lewati',
+                              textColor: isDark
+                                  ? AppColors.darkTextSecondary
+                                  : AppColors.lightTextSecondary,
+                              bgColor: Colors.transparent,
+                              onTap: _finishTour,
+                            ),
+                            _GuideActionPill(
+                              label: isLast
+                                  ? (isEn ? 'Done' : 'Selesai')
+                                  : (isEn ? 'Next' : 'Berikutnya'),
+                              trailingIcon: isLast
+                                  ? LucideIcons.check
+                                  : LucideIcons.chevronRight,
+                              textColor: Colors.white,
+                              bgColor: accentColor,
+                              fontWeight: FontWeight.w800,
+                              onTap: isLast
+                                  ? _finishTour
+                                  : () => _goToStep(_stepIndex + 1),
                             ),
                           ],
                         ),
@@ -687,21 +565,17 @@ class _InteractiveGuideOverlayState extends State<InteractiveGuideOverlay>
 
 class _GuideActionPill extends StatelessWidget {
   final String label;
-  final IconData? icon;
   final IconData? trailingIcon;
   final Color textColor;
   final Color bgColor;
-  final Color? borderColor;
   final FontWeight fontWeight;
   final VoidCallback onTap;
 
   const _GuideActionPill({
     required this.label,
-    this.icon,
     this.trailingIcon,
     required this.textColor,
     required this.bgColor,
-    this.borderColor,
     this.fontWeight = FontWeight.w700,
     required this.onTap,
   });
@@ -715,29 +589,21 @@ class _GuideActionPill extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
-            border: borderColor != null ? Border.all(color: borderColor!) : null,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (icon != null) ...[
-                Icon(icon, size: 13.5, color: textColor),
-                const SizedBox(width: 4),
-              ],
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 12.5,
                   fontWeight: fontWeight,
                   color: textColor,
                 ),
               ),
               if (trailingIcon != null) ...[
                 const SizedBox(width: 4),
-                Icon(trailingIcon, size: 13.5, color: textColor),
+                Icon(trailingIcon, size: 14, color: textColor),
               ],
             ],
           ),

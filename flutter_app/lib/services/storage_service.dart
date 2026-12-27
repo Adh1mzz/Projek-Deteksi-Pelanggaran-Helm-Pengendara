@@ -15,6 +15,7 @@ class StorageService {
   static const String _keyThemePreset = 'app_theme_preset';
   static const String _keyThemeTransition = 'app_theme_transition';
   static const String _keyLocale = 'app_locale';
+  static const String keyHasSeenGuide = 'motocheck_has_seen_guide_v1';
 
   final FlutterSecureStorage _secureStorage;
 
@@ -135,5 +136,23 @@ class StorageService {
   Future<String> getLocaleCode() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString(_keyLocale) ?? 'id';
+  }
+
+  Future<bool> hasSeenInteractiveGuide() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(keyHasSeenGuide) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> markInteractiveGuideSeen() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(keyHasSeenGuide, true);
+    } catch (_) {
+      // Abaikan error penyimpanan lokal agar aplikasi tidak crash
+    }
   }
 }

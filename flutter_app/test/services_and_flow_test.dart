@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -576,7 +576,10 @@ void main() {
             theme: AppTheme.lightTheme,
             darkTheme: AppTheme.darkTheme,
             themeMode: ThemeMode.dark,
-            home: const MainNavigationScreen(enableUpdateCheck: false),
+            home: const MainNavigationScreen(
+              enableUpdateCheck: false,
+              enableAutoGuide: false,
+            ),
           ),
         ),
       );
