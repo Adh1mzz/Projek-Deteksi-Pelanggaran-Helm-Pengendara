@@ -7,6 +7,8 @@ from typing import Any, Dict, List
 
 from PIL import Image, ImageDraw, ImageFont
 
+from custom_emojis import ce
+
 LABEL_COLORS = {
     "rider": "#F59E0B",          # Amber
     "with_helmet": "#10B981",    # Emerald
@@ -123,11 +125,11 @@ def format_detection_summary(result: Dict[str, Any]) -> str:
     plate_region = (result.get("plate_region") or "").strip()
 
     if helmet_status == "without_helmet":
-        status_badge = "🚨 Pelanggaran (Tanpa Helm)"
+        status_badge = f"{ce('alert', '🚨')} Pelanggaran (Tanpa Helm)"
     elif helmet_status == "with_helmet":
-        status_badge = "✅ Patuh (Memakai Helm)"
+        status_badge = f"{ce('ok', '✅')} Patuh (Memakai Helm)"
     else:
-        status_badge = "⚠️ Status Helm Tidak Terdeteksi"
+        status_badge = f"{ce('alert', '⚠️')} Status Helm Tidak Terdeteksi"
 
     if is_pillion:
         bonceng_text = f"Ya ({pillion_count} penumpang • total {rider_count} orang)"
@@ -141,10 +143,10 @@ def format_detection_summary(result: Dict[str, Any]) -> str:
         plate_display = f"{plate_display} ({html.escape(plate_region)})"
 
     lines = [
-        f"<blockquote><b>🛡️ HASIL ANALISIS MOTOCHECK</b>\n"
+        f"<blockquote><b>{ce('brand', '💎')} HASIL ANALISIS MOTOCHECK</b>\n"
         f"Status: <b>{status_badge}</b></blockquote>",
         "",
-        "<blockquote><b>📊 Ringkasan Hitungan Akurat</b>\n"
+        f"<blockquote><b>{ce('stats', '📊')} Ringkasan Hitungan Akurat</b>\n"
         f"• Jumlah Pengendara: <b>{rider_count} orang</b> ({vehicle_count} unit)\n"
         f"• Status Boncengan: <b>{html.escape(bonceng_text)}</b>\n"
         f"• Memakai Helm: <b>{helmet_count}</b> | Tanpa Helm: <b>{without_helmet_count}</b>\n"
@@ -157,7 +159,15 @@ def format_detection_summary(result: Dict[str, Any]) -> str:
         detail_rows = []
         for idx, r in enumerate(riders, 1):
             st = r.get("helmet_status", "unknown")
-            st_lbl = "Pakai Helm ✅" if st == "with_helmet" else ("Tanpa Helm 🚨" if st == "without_helmet" else "Tidak Terdeteksi ⚠️")
+            st_lbl = (
+                f"Pakai Helm {ce('ok', '✅')}"
+                if st == "with_helmet"
+                else (
+                    f"Tanpa Helm {ce('alert', '🚨')}"
+                    if st == "without_helmet"
+                    else f"Tidak Terdeteksi {ce('loading', '⚠️')}"
+                )
+            )
             role_lbl = (
                 "Pengemudi" if idx == 1 else f"Boncengan #{idx - 1}"
             ) if (is_pillion and vehicle_count <= 1) else f"Pengendara #{idx}"
@@ -167,7 +177,7 @@ def format_detection_summary(result: Dict[str, Any]) -> str:
             detail_rows.append(f"{idx}. <b>{role_lbl}</b>: {st_lbl}{p_suffix}")
         lines.append("")
         lines.append(
-            "<blockquote expandable><b>🔎 Rincian Per Pengendara</b>\n"
+            f"<blockquote expandable><b>{ce('search', '🔎')} Rincian Per Pengendara</b>\n"
             + "\n".join(detail_rows)
             + "</blockquote>"
         )
@@ -206,11 +216,11 @@ def format_detection_rich_html(result: Dict[str, Any]) -> str:
     plate_region = (result.get("plate_region") or "").strip()
 
     if helmet_status == "without_helmet":
-        status_badge = "🚨 Pelanggaran (Tanpa Helm)"
+        status_badge = f"{ce('alert', '🚨')} Pelanggaran (Tanpa Helm)"
     elif helmet_status == "with_helmet":
-        status_badge = "✅ Patuh (Memakai Helm)"
+        status_badge = f"{ce('ok', '✅')} Patuh (Memakai Helm)"
     else:
-        status_badge = "⚠️ Status Helm Tidak Terdeteksi"
+        status_badge = f"{ce('loading', '⚠️')} Status Helm Tidak Terdeteksi"
 
     if is_pillion:
         bonceng_text = f"Ya ({pillion_count} penumpang • total {rider_count} orang)"
@@ -224,17 +234,17 @@ def format_detection_rich_html(result: Dict[str, Any]) -> str:
         plate_display = f"{plate_display} ({html.escape(plate_region)})"
 
     parts = [
-        "<p><b>🛡️ HASIL ANALISIS MOTOCHECK</b></p>",
+        f"<p><b>{ce('brand', '🛡️')} HASIL ANALISIS MOTOCHECK</b></p>",
         "<table bordered>",
         "<tr><th>PARAMETER</th><th>HASIL DETEKSI</th></tr>",
         f"<tr><td><b>Status</b></td><td><b>{status_badge}</b></td></tr>",
-        f"<tr><td><b>Pengendara</b></td><td>{rider_count} orang ({vehicle_count} unit motor)</td></tr>",
-        f"<tr><td><b>Boncengan</b></td><td>{html.escape(bonceng_text)}</td></tr>",
-        f"<tr><td><b>Pakai Helm</b></td><td>{helmet_count} orang</td></tr>",
-        f"<tr><td><b>Tanpa Helm</b></td><td>{without_helmet_count} orang</td></tr>",
-        f"<tr><td><b>Plat Nomor</b></td><td>{plate_display}</td></tr>",
-        f"<tr><td><b>Spion Motor</b></td><td>{html.escape(mirror_status)} ({mirror_count})</td></tr>",
-        f"<tr><td><b>Pelanggaran</b></td><td><b>{violations_count}</b></td></tr>",
+        f"<tr><td><b>{ce('profile', '👤')} Pengendara</b></td><td>{rider_count} orang ({vehicle_count} unit motor)</td></tr>",
+        f"<tr><td><b>{ce('nav', '👥')} Boncengan</b></td><td>{html.escape(bonceng_text)}</td></tr>",
+        f"<tr><td><b>{ce('ok', '✅')} Pakai Helm</b></td><td>{helmet_count} orang</td></tr>",
+        f"<tr><td><b>{ce('alert', '🚨')} Tanpa Helm</b></td><td>{without_helmet_count} orang</td></tr>",
+        f"<tr><td><b>{ce('search', '🔢')} Plat Nomor</b></td><td>{plate_display}</td></tr>",
+        f"<tr><td><b>{ce('sparkle', '✨')} Spion Motor</b></td><td>{html.escape(mirror_status)} ({mirror_count})</td></tr>",
+        f"<tr><td><b>{ce('fire', '🔥')} Pelanggaran</b></td><td><b>{violations_count}</b></td></tr>",
         "</table>",
     ]
 
@@ -244,9 +254,13 @@ def format_detection_rich_html(result: Dict[str, Any]) -> str:
         for idx, r in enumerate(riders, 1):
             st = r.get("helmet_status", "unknown")
             st_lbl = (
-                "Pakai Helm ✅"
+                f"Pakai Helm {ce('ok', '✅')}"
                 if st == "with_helmet"
-                else ("Tanpa Helm 🚨" if st == "without_helmet" else "Tidak Terdeteksi ⚠️")
+                else (
+                    f"Tanpa Helm {ce('alert', '🚨')}"
+                    if st == "without_helmet"
+                    else f"Tidak Terdeteksi {ce('loading', '⚠️')}"
+                )
             )
             role_lbl = (
                 "Pengemudi" if idx == 1 else f"Boncengan #{idx - 1}"

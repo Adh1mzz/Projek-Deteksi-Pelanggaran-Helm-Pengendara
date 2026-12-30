@@ -56,6 +56,30 @@ def test_keyboards_emit_bot_api_v95_colored_styles():
     assert post_flat[0].get("style") == "danger"
     assert post_flat[1].get("style") == "success"
     assert any(b.get("url") == "https://example.com/releases" for b in post_flat)
+    assert all(b.get("icon_custom_emoji_id", "").isdigit() for b in flat), flat
+    assert all(b.get("icon_custom_emoji_id", "").isdigit() for b in post_flat), post_flat
+
+
+def test_custom_emoji_tags_and_safe_strip():
+    from custom_emojis import (  # noqa: E402
+        ce,
+        ce_id,
+        strip_custom_emoji_tags,
+        strip_keyboard_custom_emojis,
+    )
+
+    tag = ce("brand", "💎")
+    assert f'<tg-emoji emoji-id="{ce_id("brand")}">💎</tg-emoji>' == tag
+    assert strip_custom_emoji_tags(tag) == "💎"
+
+    kb = build_main_menu_keyboard("https://example.com/releases")
+    stripped = strip_keyboard_custom_emojis(kb)
+    assert stripped is not None
+    for row in stripped.inline_keyboard:
+        for btn in row:
+            d = btn.to_dict()
+            assert "icon_custom_emoji_id" not in d
+            assert d.get("style") in {"primary", "success", "danger"}
 
     kb_linked = build_main_menu_keyboard("https://example.com/releases", is_linked=True)
     flat_linked = [btn.to_dict() for row in kb_linked.inline_keyboard for btn in row]
@@ -115,6 +139,8 @@ def test_format_detection_summary_uses_html_blockquote_and_no_percent_signs():
     assert "<tr><th>PARAMETER</th><th>HASIL DETEKSI</th></tr>" in rich_html
     assert "%" not in rich_html
     assert "B 1234 XYZ" in rich_html
+    assert '<tg-emoji emoji-id="' in html_text
+    assert '<tg-emoji emoji-id="' in rich_html
 
 
 def test_bot_rich_tables_and_escape():
@@ -124,12 +150,30 @@ def test_bot_rich_tables_and_escape():
     assert "<table bordered>" in menu_html
     assert "Ilham &lt;Admin&gt;" in menu_html
     assert "%" not in menu_html
+    assert '<tg-emoji emoji-id="' in menu_html
+    assert '<tg-emoji emoji-id="' in bot._main_menu_text(is_linked=True, user_name="Ilham")
 
     help_html = bot._help_rich_html()
     assert "<table bordered>" in help_html
+    assert '<tg-emoji emoji-id="' in help_html
 
     link_html = bot._link_instruction_rich_html()
     assert "<table bordered>" in link_html
+    assert '<tg-emoji emoji-id="' in link_html
+
+    for kb in (
+        build_main_menu_keyboard("https://example.com/releases"),
+        build_history_keyboard("semua"),
+        build_stats_keyboard(),
+        build_post_detection_keyboard("https://example.com/releases"),
+        build_profile_keyboard(is_linked=True),
+        build_link_prompt_keyboard(),
+        build_settings_keyboard(True, "id"),
+        build_back_to_menu_keyboard(),
+    ):
+        for row in kb.inline_keyboard:
+            for btn in row:
+                assert btn.to_dict().get("icon_custom_emoji_id", "").isdigit()
 
 
 def test_draw_detections_on_image_renders_valid_jpeg_with_spion():
