@@ -27,10 +27,13 @@ from annotator import (
 from keyboards import (
     build_back_to_menu_keyboard,
     build_bot_commands,
+    build_history_keyboard,
     build_link_prompt_keyboard,
     build_main_menu_keyboard,
+    build_post_detection_keyboard,
     build_profile_keyboard,
     build_settings_keyboard,
+    build_stats_keyboard,
 )
 
 load_dotenv(Path(__file__).resolve().parent / ".env")
@@ -74,18 +77,26 @@ def _get_chat_settings(chat_id: int) -> Dict[str, Any]:
     )
 
 
-def _main_menu_text(is_linked: bool = False, user_name: str = "") -> str:
+def _main_menu_text(
+    is_linked: bool = False,
+    user_name: str = "",
+    tg_name: str = "",
+) -> str:
+    greet_name = html.escape(user_name or tg_name or "Petugas")
     status_line = (
-        f"Status Akun: <b>✅ Terverifikasi ({html.escape(user_name)})</b>"
-        if is_linked and user_name
-        else ("Status Akun: <b>✅ Terverifikasi</b>" if is_linked else "Status Akun: <i>Belum ditautkan</i>")
+        f"✅ Terverifikasi (<b>{html.escape(user_name or 'Petugas')}</b>)"
+        if is_linked
+        else "⏳ <i>Belum ditautkan (ketuk 🔗 Hubungkan Akun)</i>"
     )
     return (
-        "<blockquote><b>🛡️ MOTOCHECK BOT — ANALISIS PELANGGARAN LALU LINTAS</b>\n"
-        f"{status_line}</blockquote>\n\n"
-        "Pilih layanan melalui tombol berwarna di bawah ini, atau langsung kirimkan "
-        "<b>foto pengendara sepeda motor</b> untuk menganalisis helm, jumlah pengendara, "
-        "boncengan, plat nomor, dan spion."
+        f"<blockquote><b>🛡️ MOTOCHECK BOT — ANALISIS PELANGGARAN LALU LINTAS</b>\n"
+        f"┌─ 👋 Halo, <b>{greet_name}</b>\n"
+        f"└─ 🔐 Status Akun: {status_line}</blockquote>\n\n"
+        "<blockquote><b>✨ Layanan Tersedia</b>\n"
+        "• 📷 <b>Deteksi Foto:</b> Helm, pengendara, boncengan, TNKB &amp; spion\n"
+        "• 🕘 <b>Riwayat &amp; Stats:</b> Filter Patuh/Pelanggaran &amp; ringkasan harian\n"
+        "• 📱 <b>Sinkronisasi:</b> Terhubung real-time dengan aplikasi MotoCheck</blockquote>\n\n"
+        "Pilih tombol berwarna di bawah, atau langsung kirimkan <b>foto pengendara sepeda motor</b>."
     )
 
 
@@ -117,19 +128,25 @@ def _link_instruction_text() -> str:
     )
 
 
-def _main_menu_rich_html(is_linked: bool = False, user_name: str = "") -> str:
+def _main_menu_rich_html(
+    is_linked: bool = False,
+    user_name: str = "",
+    tg_name: str = "",
+) -> str:
+    greet_name = html.escape(user_name or tg_name or "Petugas")
     status_cell = (
         f"<b>✅ Terverifikasi</b> ({html.escape(user_name)})"
         if is_linked and user_name
         else ("<b>✅ Terverifikasi</b>" if is_linked else "<i>Belum ditautkan</i>")
     )
     return (
-        "<p><b>🛡️ MOTOCHECK BOT — ANALISIS PELANGGARAN LALU LINTAS</b></p>"
+        "<blockquote><b>🛡️ MOTOCHECK BOT — ANALISIS PELANGGARAN LALU LINTAS</b><br/>"
+        f"👋 Selamat datang, <b>{greet_name}</b> • AI YOLOv11 + OCR TNKB</blockquote>"
         "<table bordered>"
         "<tr><th>LAYANAN</th><th>FUNGSI &amp; AKSES</th></tr>"
-        f"<tr><td><b>Status Akun</b></td><td>{status_cell}</td></tr>"
+        f"<tr><td><b>🔐 Status Akun</b></td><td>{status_cell}</td></tr>"
         "<tr><td><b>📷 Deteksi Foto</b></td><td>Analisis helm, jumlah pengendara, boncengan, plat nomor &amp; spion</td></tr>"
-        "<tr><td><b>🕘 Riwayat &amp; Stats</b></td><td>Lihat 5 pemeriksaan terakhir &amp; ringkasan kepatuhan harian</td></tr>"
+        "<tr><td><b>🕘 Riwayat &amp; Stats</b></td><td>Filter Semua / Patuh / Pelanggaran &amp; statistik harian</td></tr>"
         "<tr><td><b>📱 Aplikasi &amp; Tautan</b></td><td>Sinkron otomatis dengan aplikasi MotoCheck Android/Web</td></tr>"
         "</table>"
         "<p>Pilih layanan melalui tombol berwarna di bawah, atau kirim langsung <b>foto pengendara sepeda motor</b> untuk diperiksa.</p>"
@@ -367,6 +384,8 @@ async def start_or_menu_command(update: Update, context: ContextTypes.DEFAULT_TY
 
     is_linked = False
     user_name = ""
+    tg_user = update.effective_user
+    tg_name = (tg_user.first_name or tg_user.username or "") if tg_user else ""
     chat = update.effective_chat
     if chat:
         try:
@@ -379,9 +398,9 @@ async def start_or_menu_command(update: Update, context: ContextTypes.DEFAULT_TY
 
     await _send_or_edit(
         update,
-        _main_menu_text(is_linked=is_linked, user_name=user_name),
+        _main_menu_text(is_linked=is_linked, user_name=user_name, tg_name=tg_name),
         reply_markup=build_main_menu_keyboard(APP_DOWNLOAD_URL, is_linked=is_linked),
-        rich_html=_main_menu_rich_html(is_linked=is_linked, user_name=user_name),
+        rich_html=_main_menu_rich_html(is_linked=is_linked, user_name=user_name, tg_name=tg_name),
     )
 
 
@@ -416,11 +435,23 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     )
 
 
-async def history_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Tampilkan 5 riwayat deteksi terakhir dari GET /api/v1/history milik akun tertaut."""
+async def history_handler(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    *,
+    status_filter: str = "semua",
+) -> None:
+    """Tampilkan 5 riwayat deteksi terakhir dengan dukungan filter Semua/Patuh/Pelanggaran."""
     chat = update.effective_chat
     if not chat:
         return
+
+    norm_filter = status_filter if status_filter in {"semua", "patuh", "pelanggaran"} else "semua"
+    filter_title = {
+        "semua": "SEMUA STATUS",
+        "patuh": "PATUH HELM",
+        "pelanggaran": "PELANGGARAN",
+    }[norm_filter]
 
     try:
         session = await _fetch_linked_session(chat.id)
@@ -434,10 +465,13 @@ async def history_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             return
 
         access_token = session["access_token"]
+        params: Dict[str, Any] = {"limit": 5}
+        if norm_filter != "semua":
+            params["status"] = norm_filter
         client = _get_http_client()
         resp = await client.get(
             f"{BACKEND_BASE_URL}/api/v1/history",
-            params={"limit": 5},
+            params=params,
             headers={"Authorization": f"Bearer {access_token}"},
         )
         resp.raise_for_status()
@@ -446,9 +480,9 @@ async def history_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         if not items:
             await _send_or_edit(
                 update,
-                "<blockquote><b>🕘 Riwayat Pemeriksaan</b>\n"
-                "Belum ada catatan deteksi yang tersimpan pada akun Anda.</blockquote>",
-                reply_markup=build_back_to_menu_keyboard(),
+                f"<blockquote><b>🕘 Riwayat Pemeriksaan ({filter_title})</b>\n"
+                "Belum ada catatan deteksi yang cocok dengan filter ini.</blockquote>",
+                reply_markup=build_history_keyboard(norm_filter),
             )
             return
 
@@ -471,11 +505,11 @@ async def history_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             )
 
         text = (
-            "<blockquote><b>🕘 5 RIWAYAT PEMERIKSAAN TERAKHIR</b></blockquote>\n\n"
+            f"<blockquote><b>🕘 5 RIWAYAT PEMERIKSAAN ({filter_title})</b></blockquote>\n\n"
             "<blockquote expandable>" + "\n\n".join(rows) + "</blockquote>"
         )
         rich_table = (
-            "<p><b>🕘 5 RIWAYAT PEMERIKSAAN TERAKHIR</b></p>"
+            f"<blockquote><b>🕘 5 RIWAYAT PEMERIKSAAN ({filter_title})</b></blockquote>"
             "<table bordered>"
             "<tr><th>NO &amp; STATUS</th><th>DETAIL PEMERIKSAAN</th></tr>"
             + "".join(table_rows)
@@ -484,7 +518,7 @@ async def history_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         await _send_or_edit(
             update,
             text,
-            reply_markup=build_back_to_menu_keyboard(),
+            reply_markup=build_history_keyboard(norm_filter),
             rich_html=rich_table,
         )
     except (httpx.RequestError, httpx.HTTPStatusError) as exc:
@@ -523,29 +557,34 @@ async def stats_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         resp.raise_for_status()
         stats = resp.json()
 
+        total_all = int(stats.get("total_inspections", 0))
+        comp_all = int(stats.get("compliant_count", 0))
+        viol_all = int(stats.get("violation_count", 0))
+        rate_str = f"{round((comp_all / total_all) * 100)}%" if total_all > 0 else "100%"
+
         text = (
             "<blockquote><b>📊 STATISTIK PEMERIKSAAN ANDA</b>\n"
-            f"• Total Pemeriksaan: <b>{stats.get('total_inspections', 0)}</b>\n"
-            f"• ✅ Patuh Helm: <b>{stats.get('compliant_count', 0)}</b>\n"
-            f"• 🚨 Pelanggaran: <b>{stats.get('violation_count', 0)}</b></blockquote>\n\n"
+            f"• Total Pemeriksaan: <b>{total_all}</b>\n"
+            f"• ✅ Patuh Helm: <b>{comp_all}</b> ({rate_str})\n"
+            f"• 🚨 Pelanggaran: <b>{viol_all}</b></blockquote>\n\n"
             "<blockquote><b>📅 Ringkasan Hari Ini</b>\n"
             f"• Total Hari Ini: <b>{stats.get('today_total', 0)}</b>\n"
             f"• Patuh: <b>{stats.get('today_compliant', 0)}</b> | Pelanggaran: <b>{stats.get('today_violation', 0)}</b></blockquote>"
         )
         rich_stats = (
-            "<p><b>📊 STATISTIK PEMERIKSAAN ANDA</b></p>"
+            "<blockquote><b>📊 STATISTIK PEMERIKSAAN ANDA</b></blockquote>"
             "<table bordered>"
             "<tr><th>METRIK</th><th>JUMLAH</th></tr>"
-            f"<tr><td><b>Total Pemeriksaan</b></td><td>{stats.get('total_inspections', 0)}</td></tr>"
-            f"<tr><td><b>✅ Patuh Helm</b></td><td>{stats.get('compliant_count', 0)}</td></tr>"
-            f"<tr><td><b>🚨 Pelanggaran</b></td><td>{stats.get('violation_count', 0)}</td></tr>"
+            f"<tr><td><b>Total Pemeriksaan</b></td><td>{total_all}</td></tr>"
+            f"<tr><td><b>✅ Patuh Helm</b></td><td>{comp_all} ({rate_str})</td></tr>"
+            f"<tr><td><b>🚨 Pelanggaran</b></td><td>{viol_all}</td></tr>"
             f"<tr><td><b>📅 Hari Ini (Total)</b></td><td>{stats.get('today_total', 0)} (Patuh: {stats.get('today_compliant', 0)} | Langgar: {stats.get('today_violation', 0)})</td></tr>"
             "</table>"
         )
         await _send_or_edit(
             update,
             text,
-            reply_markup=build_back_to_menu_keyboard(),
+            reply_markup=build_stats_keyboard(),
             rich_html=rich_stats,
         )
     except (httpx.RequestError, httpx.HTTPStatusError) as exc:
@@ -659,7 +698,10 @@ async def handle_callback_query(update: Update, context: ContextTypes.DEFAULT_TY
     elif data == "menu:detect":
         await detect_command(update, context)
     elif data == "menu:history":
-        await history_handler(update, context)
+        await history_handler(update, context, status_filter="semua")
+    elif data.startswith("history:filter:"):
+        chosen = data.split(":", 2)[2].strip().lower()
+        await history_handler(update, context, status_filter=chosen)
     elif data == "menu:link":
         await _send_or_edit(
             update,
@@ -820,7 +862,7 @@ async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         summary_html = format_detection_summary(result)
         rich_summary_html = format_detection_rich_html(result)
         annotated_bytes = draw_detections_on_image(image_bytes, result.get("detections", []))
-        menu_kb = build_back_to_menu_keyboard()
+        menu_kb = build_post_detection_keyboard(APP_DOWNLOAD_URL)
 
         await status_msg.delete()
         if TELEGRAM_BOT_TOKEN:

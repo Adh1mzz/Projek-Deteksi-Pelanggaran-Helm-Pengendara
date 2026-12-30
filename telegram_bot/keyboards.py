@@ -49,7 +49,7 @@ def build_main_menu_keyboard(
     *,
     is_linked: bool = False,
 ) -> InlineKeyboardMarkup:
-    """Bangun menu utama grid 2 kolom dengan paduan tombol berwarna kontras Bot API v9.5+."""
+    """Bangun menu utama grid 2 kolom dengan hierarki warna Bot API v9.5 (Hijau CTA, Biru Menu)."""
     link_btn = (
         styled_button("✅ Akun Terverifikasi", callback_data="menu:profile", style="success")
         if is_linked
@@ -57,23 +57,86 @@ def build_main_menu_keyboard(
     )
     keyboard = [
         [
-            styled_button("📷 Deteksi Foto", callback_data="menu:detect", style="primary"),
+            styled_button("📷 Deteksi Foto", callback_data="menu:detect", style="success"),
             styled_button("🕘 Riwayat Saya", callback_data="menu:history", style="primary"),
         ],
         [
-            styled_button("📱 Buka Aplikasi MotoCheck", url=app_download_url, style="success"),
+            styled_button("📱 Buka Aplikasi MotoCheck", url=app_download_url, style="primary"),
             link_btn,
         ],
         [
             styled_button("📊 Statistik Saya", callback_data="menu:stats", style="primary"),
-            styled_button("ℹ️ Bantuan", callback_data="menu:help", style="success"),
+            styled_button("ℹ️ Bantuan", callback_data="menu:help", style="primary"),
         ],
         [
-            styled_button("👤 Profil Saya", callback_data="menu:profile", style="success"),
+            styled_button("👤 Profil Saya", callback_data="menu:profile", style="primary"),
             styled_button("⚙️ Pengaturan", callback_data="menu:settings", style="primary"),
         ],
     ]
     return InlineKeyboardMarkup(keyboard)
+
+
+def build_history_keyboard(active_filter: str = "semua") -> InlineKeyboardMarkup:
+    """Keyboard filter interaktif untuk daftar riwayat pemeriksaan."""
+    f = (active_filter or "semua").strip().lower()
+    return InlineKeyboardMarkup(
+        [
+            [
+                styled_button(
+                    "• Semua •" if f == "semua" else "📋 Semua",
+                    callback_data="history:filter:semua",
+                    style="success" if f == "semua" else "primary",
+                ),
+                styled_button(
+                    "• Patuh •" if f == "patuh" else "✅ Patuh",
+                    callback_data="history:filter:patuh",
+                    style="success" if f == "patuh" else "primary",
+                ),
+                styled_button(
+                    "• Pelanggaran •" if f == "pelanggaran" else "🚨 Pelanggaran",
+                    callback_data="history:filter:pelanggaran",
+                    style="danger" if f == "pelanggaran" else "primary",
+                ),
+            ],
+            [
+                styled_button("🔄 Segarkan", callback_data=f"history:filter:{f}", style="primary"),
+                styled_button("📷 Deteksi Lagi", callback_data="menu:detect", style="success"),
+                styled_button("⬅️ Menu Utama", callback_data="menu:main", style="danger"),
+            ],
+        ]
+    )
+
+
+def build_stats_keyboard() -> InlineKeyboardMarkup:
+    """Keyboard aksi cepat pada layar statistik pemeriksaan."""
+    return InlineKeyboardMarkup(
+        [
+            [
+                styled_button("🔄 Segarkan Stats", callback_data="menu:stats", style="primary"),
+                styled_button("🕘 Lihat Riwayat", callback_data="menu:history", style="primary"),
+            ],
+            [
+                styled_button("⬅️ Menu Utama", callback_data="menu:main", style="danger"),
+                styled_button("📷 Deteksi Lagi", callback_data="menu:detect", style="success"),
+            ],
+        ]
+    )
+
+
+def build_post_detection_keyboard(app_download_url: str) -> InlineKeyboardMarkup:
+    """Keyboard lanjutan setelah foto selesai dianalisis AI."""
+    return InlineKeyboardMarkup(
+        [
+            [
+                styled_button("⬅️ Menu Utama", callback_data="menu:main", style="danger"),
+                styled_button("📷 Deteksi Lagi", callback_data="menu:detect", style="success"),
+            ],
+            [
+                styled_button("🕘 Lihat Riwayat", callback_data="menu:history", style="primary"),
+                styled_button("📱 Aplikasi MotoCheck", url=app_download_url, style="primary"),
+            ],
+        ]
+    )
 
 
 def build_settings_keyboard(

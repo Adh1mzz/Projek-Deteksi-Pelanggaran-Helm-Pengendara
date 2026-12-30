@@ -17,10 +17,13 @@ from annotator import (  # noqa: E402
 )
 from keyboards import (  # noqa: E402
     build_back_to_menu_keyboard,
+    build_history_keyboard,
     build_link_prompt_keyboard,
     build_main_menu_keyboard,
+    build_post_detection_keyboard,
     build_profile_keyboard,
     build_settings_keyboard,
+    build_stats_keyboard,
 )
 
 
@@ -29,13 +32,30 @@ def test_keyboards_emit_bot_api_v95_colored_styles():
     flat = [btn.to_dict() for row in kb.inline_keyboard for btn in row]
     styles = {b["text"]: b.get("style") for b in flat}
     assert all(b.get("style") in {"primary", "success", "danger"} for b in flat), styles
-    assert styles["📷 Deteksi Foto"] == "primary"
-    assert styles["📱 Buka Aplikasi MotoCheck"] == "success"
+    assert styles["📷 Deteksi Foto"] == "success"
+    assert styles["📱 Buka Aplikasi MotoCheck"] == "primary"
     assert styles["🔗 Hubungkan Akun"] == "primary"
     assert styles["📊 Statistik Saya"] == "primary"
-    assert styles["ℹ️ Bantuan"] == "success"
-    assert styles["👤 Profil Saya"] == "success"
+    assert styles["ℹ️ Bantuan"] == "primary"
+    assert styles["👤 Profil Saya"] == "primary"
     assert styles["⚙️ Pengaturan"] == "primary"
+
+    hist_kb = build_history_keyboard("pelanggaran")
+    hist_flat = [btn.to_dict() for row in hist_kb.inline_keyboard for btn in row]
+    assert hist_flat[2].get("style") == "danger"
+    assert hist_flat[4].get("style") == "success"
+    assert hist_flat[5].get("style") == "danger"
+
+    stats_kb = build_stats_keyboard()
+    stats_flat = [btn.to_dict() for row in stats_kb.inline_keyboard for btn in row]
+    assert any(b.get("style") == "danger" and b["callback_data"] == "menu:main" for b in stats_flat)
+    assert any(b.get("style") == "success" and b["callback_data"] == "menu:detect" for b in stats_flat)
+
+    post_kb = build_post_detection_keyboard("https://example.com/releases")
+    post_flat = [btn.to_dict() for row in post_kb.inline_keyboard for btn in row]
+    assert post_flat[0].get("style") == "danger"
+    assert post_flat[1].get("style") == "success"
+    assert any(b.get("url") == "https://example.com/releases" for b in post_flat)
 
     kb_linked = build_main_menu_keyboard("https://example.com/releases", is_linked=True)
     flat_linked = [btn.to_dict() for row in kb_linked.inline_keyboard for btn in row]
